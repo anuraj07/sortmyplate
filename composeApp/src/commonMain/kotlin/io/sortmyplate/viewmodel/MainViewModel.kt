@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.sortmyplate.model.*
 import io.sortmyplate.network.*
+import io.sortmyplate.platform.PdfPickerResult
+import io.sortmyplate.platform.pickBloodReportPdf
+import io.sortmyplate.platform.validatePdfSelection
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,6 +80,7 @@ data class UiState(
     val showGuideModal: Boolean = false,
     val selectedInsight: InsightPillar? = null,
     val biomarkers: BiomarkerPanelRecord? = null,
+    val abnormalBiomarkers: List<BiomarkerObservation> = emptyList(),
     val groups: List<GroupResponse> = emptyList(),
     val selectedTodayGroupId: String? = null,
     val selectedCircleGroupId: String? = null,
@@ -88,6 +92,8 @@ data class UiState(
     val isAwaitingGoogleBrowser: Boolean = false,
     val oauthSetupHint: String? = null,
     val isSavingBiomarker: Boolean = false,
+    val isUploadingPdf: Boolean = false,
+    val uploadedPdfFileName: String? = null,
     val isManagingGroup: Boolean = false,
     val isUpdatingProfile: Boolean = false,
     val isResettingAccount: Boolean = false,
@@ -462,6 +468,7 @@ class MainViewModel(
             )
         }
         loadBiomarkers(auth.accessToken)
+        loadAbnormalBiomarkers(auth.accessToken)
         loadGroups(auth.accessToken)
         loadMealQuota(auth.accessToken)
     }
@@ -478,6 +485,9 @@ class MainViewModel(
                 onboardingStep = 0,
                 activeSection = AppSection.TODAY,
                 biomarkers = null,
+                abnormalBiomarkers = emptyList(),
+                isUploadingPdf = false,
+                uploadedPdfFileName = null,
                 groups = emptyList(),
                 selectedTodayGroupId = null,
                 selectedCircleGroupId = null,
@@ -516,6 +526,9 @@ class MainViewModel(
                             showGuideModal = false,
                             selectedInsight = null,
                             biomarkers = null,
+                            abnormalBiomarkers = emptyList(),
+                            isUploadingPdf = false,
+                            uploadedPdfFileName = null,
                             groups = emptyList(),
                             selectedTodayGroupId = null,
                             selectedCircleGroupId = null,
@@ -582,6 +595,88 @@ class MainViewModel(
         }
     }
 
+    private fun loadAbnormalBiomarkers(token: String) {
+        viewModelScope.launch {
+            api.getAbnormalBiomarkers(token).onSuccess { abnormals ->
+                _uiState.update { it.copy(abnormalBiomarkers = abnormals) }
+            }
+        }
+    }
+
+    fun uploadBloodReportPdf() {
+        val token = _uiState.value.currentUser?.accessToken ?: return
+        if (_uiState.value.isUploadingPdf) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(errorMessage = null, statusMessage = null) }
+            when (val pickResult = pickBloodReportPdf()) {
+                PdfPickerResult.Cancelled -> Unit
+
+                is PdfPickerResult.Error -> {
+                    _uiState.update { it.copy(errorMessage = pickResult.message) }
+                }
+
+                is PdfPickerResult.Selected -> {
+                    val file = pickResult.file
+                    val validationError = validatePdfSelection(file.fileName, file.sizeBytes)
+                    if (validationError != null) {
+                        _uiState.update { it.copy(errorMessage = validationError) }
+                        return@launch
+                    }
+
+                    _uiState.update {
+                        it.copy(
+                            isUploadingPdf = true,
+                            uploadedPdfFileName = file.fileName,
+                            errorMessage = null,
+                            statusMessage = "Parsing & encrypting ${file.fileName}..."
+                        )
+                    }
+
+                    api.uploadPdfReport(
+                        token = token,
+                        fileName = file.fileName,
+                        pdfBytes = file.bytes
+                    ).fold(
+                        onSuccess = { panel ->
+                            val extractedCount = panel.extractedCount ?: panel.observations.size
+                            val provider = panel.labProvider.ifBlank { file.fileName }
+                            val mergedSuffix = when {
+                                (panel.preservedCount ?: 0) > 0 && (panel.mergedTotalCount ?: 0) > 0 ->
+                                    " • ${panel.mergedTotalCount} total (${panel.preservedCount} preserved)"
+                                (panel.mergedTotalCount ?: 0) > 0 ->
+                                    " • ${panel.mergedTotalCount} total in panel"
+                                else -> ""
+                            }
+                            val markerWord = if (extractedCount == 1) "marker" else "markers"
+                            _uiState.update {
+                                it.copy(
+                                    biomarkers = panel,
+                                    isUploadingPdf = false,
+                                    uploadedPdfFileName = file.fileName,
+                                    statusMessage = "Extracted $extractedCount $markerWord from $provider$mergedSuffix.",
+                                    errorMessage = null
+                                )
+                            }
+                            loadBiomarkers(token)
+                            loadAbnormalBiomarkers(token)
+                        },
+                        onFailure = { error ->
+                            _uiState.update {
+                                it.copy(
+                                    isUploadingPdf = false,
+                                    uploadedPdfFileName = null,
+                                    statusMessage = null,
+                                    errorMessage = "PDF upload failed: ${error.message}"
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
     fun recordQuickBiomarker(preset: BiomarkerPreset, valueText: String) {
         val token = _uiState.value.currentUser?.accessToken ?: return
         val numericValue = valueText.trim().toDoubleOrNull()
@@ -619,6 +714,7 @@ class MainViewModel(
                             statusMessage = "Encrypted ${preset.displayName} into Zone B PHI Vault."
                         )
                     }
+                    loadAbnormalBiomarkers(token)
                 },
                 onFailure = { error ->
                     _uiState.update {

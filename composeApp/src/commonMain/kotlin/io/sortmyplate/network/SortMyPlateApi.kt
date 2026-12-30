@@ -2,6 +2,8 @@ package io.sortmyplate.network
 
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -11,6 +13,8 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -244,6 +248,60 @@ class SortMyPlateApi(
                 contentType(ContentType.Application.Json)
                 header("Authorization", "Bearer $token")
                 setBody(request)
+            }
+            if (!response.status.isSuccess()) {
+                throw IllegalStateException(extractError(response))
+            }
+            response.body()
+        }
+    }
+
+    suspend fun getAbnormalBiomarkers(token: String): Result<List<BiomarkerObservation>> {
+        return runCatching {
+            val response = client.get(resolveEndpoint("biomarkers_abnormals")) {
+                header("Authorization", "Bearer $token")
+            }
+            if (response.status == HttpStatusCode.NotFound) {
+                return@runCatching emptyList()
+            }
+            if (!response.status.isSuccess()) {
+                throw IllegalStateException(extractError(response))
+            }
+            response.body()
+        }
+    }
+
+    suspend fun uploadPdfReport(
+        token: String,
+        fileName: String,
+        pdfBytes: ByteArray
+    ): Result<BiomarkerPanelRecord> {
+        return runCatching {
+            val safeFileName = fileName
+                .trim()
+                .replace(Regex("[\\r\\n\"\\\\]"), "_")
+                .ifBlank { "blood_report.pdf" }
+                .let { if (it.lowercase().endsWith(".pdf")) it else "$it.pdf" }
+
+            val response = client.post(resolveEndpoint("biomarkers_upload_pdf")) {
+                header("Authorization", "Bearer $token")
+                setBody(
+                    MultiPartFormDataContent(
+                        formData {
+                            append(
+                                key = "file",
+                                value = pdfBytes,
+                                headers = Headers.build {
+                                    append(HttpHeaders.ContentType, ContentType.Application.Pdf.toString())
+                                    append(
+                                        HttpHeaders.ContentDisposition,
+                                        "form-data; name=\"file\"; filename=\"$safeFileName\""
+                                    )
+                                }
+                            )
+                        }
+                    )
+                )
             }
             if (!response.status.isSuccess()) {
                 throw IllegalStateException(extractError(response))

@@ -138,7 +138,12 @@ data class BiomarkerPanelRecord(
     @SerialName("subject_token") val subjectToken: String = "",
     @SerialName("report_date") val reportDate: String = "",
     @SerialName("lab_provider") val labProvider: String = "Standard Diagnostics",
-    val observations: Map<String, BiomarkerObservation> = emptyMap()
+    val observations: Map<String, BiomarkerObservation> = emptyMap(),
+    @SerialName("extracted_count") val extractedCount: Int? = null,
+    @SerialName("merged_total_count") val mergedTotalCount: Int? = null,
+    @SerialName("preserved_count") val preservedCount: Int? = null,
+    @SerialName("extraction_mode") val extractionMode: String? = null,
+    val warnings: List<String> = emptyList()
 )
 
 @Serializable

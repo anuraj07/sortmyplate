@@ -31,19 +31,27 @@ fun BiomarkersView(
     panel: BiomarkerPanelRecord?,
     isSavingBiomarker: Boolean,
     onSaveBiomarker: (BiomarkerPreset, String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    abnormalBiomarkers: List<BiomarkerObservation> = emptyList(),
+    isUploadingPdf: Boolean = false,
+    uploadedPdfFileName: String? = null,
+    onUploadPdf: () -> Unit = {}
 ) {
     var selectedPreset by remember { mutableStateOf(SUPPORTED_BIOMARKER_PRESETS.first()) }
     var markerValueText by remember { mutableStateOf("") }
 
     val observations = panel?.observations?.values?.toList().orEmpty()
-    val attentionNames = observations
-        .filter { it.status != "OPTIMAL" && it.status != "NORMAL" }
-        .map { it.displayName }
+    val attentionNames = if (abnormalBiomarkers.isNotEmpty()) {
+        abnormalBiomarkers.map { it.displayName }
+    } else {
+        observations
+            .filter { it.status != "OPTIMAL" && it.status != "NORMAL" }
+            .map { it.displayName }
+    }
 
     val narrative = when {
         observations.isEmpty() ->
-            "Enter a lab reading below or upload your diagnostic report via the web portal. All values sit encrypted in Zone B via AES-256-GCM."
+            "Upload your diagnostic PDF report or enter a lab reading below. All values sit encrypted in Zone B via AES-256-GCM."
         attentionNames.isEmpty() ->
             "Laboratory panels show metabolic, lipid, inflammatory, and iron markers within healthy clinical reference intervals."
         else ->
@@ -87,21 +95,147 @@ fun BiomarkersView(
                             lineHeight = 19.sp
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color(0xFFDFECE0)
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = panel?.labProvider ?: "PHI Vault Ready",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ForestHeroDeep,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xFFDFECE0)
+                        ) {
+                            Text(
+                                text = panel?.labProvider ?: "PHI Vault Ready",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ForestHeroDeep,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                        if (attentionNames.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = AmberGold.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "${attentionNames.size} Flagged",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF8F5305),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
+
+                // Blood Report PDF Upload Card
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = CardWhite,
+                    border = CardDefaults.outlinedCardBorder().copy(
+                        brush = androidx.compose.ui.graphics.SolidColor(CardBorder)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "Upload Blood Report PDF",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "Auto-extracts LOINC-mapped biomarkers into your encrypted panel.",
+                                    fontSize = 12.sp,
+                                    color = TextMuted
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = SageSurface
+                            ) {
+                                Text(
+                                    text = "PDF • Max 12 MB",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ForestHeroMid,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = SageSurface,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Text(
+                                    text = "🔒",
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    text = "Zero-Trust Privacy: Text-layer PDFs are PII-scrubbed locally before AI extraction. Scanned or image-only PDFs use multimodal Gemini AI parsing. Values are AES-256-GCM encrypted in Zone B.",
+                                    fontSize = 11.5.sp,
+                                    color = TextSecondary,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Button(
+                            onClick = onUploadPdf,
+                            enabled = !isUploadingPdf && !isSavingBiomarker,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ForestHeroDeep,
+                                contentColor = Color.White,
+                                disabledContainerColor = ForestHeroMid.copy(alpha = 0.55f),
+                                disabledContentColor = Color.White.copy(alpha = 0.9f)
+                            ),
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (isUploadingPdf) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Parsing ${uploadedPdfFileName ?: "PDF"}...",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            } else {
+                                Text(
+                                    text = "📄  Choose PDF Report",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
 
                 if (observations.isEmpty()) {
                     Surface(

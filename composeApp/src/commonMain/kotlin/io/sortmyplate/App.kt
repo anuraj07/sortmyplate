@@ -193,9 +193,15 @@ fun App(viewModel: MainViewModel = remember { MainViewModel() }) {
                                 AppSection.BLOOD -> {
                                     BiomarkersView(
                                         panel = uiState.biomarkers,
+                                        abnormalBiomarkers = uiState.abnormalBiomarkers,
                                         isSavingBiomarker = uiState.isSavingBiomarker,
+                                        isUploadingPdf = uiState.isUploadingPdf,
+                                        uploadedPdfFileName = uiState.uploadedPdfFileName,
                                         onSaveBiomarker = { preset, value ->
                                             viewModel.recordQuickBiomarker(preset, value)
+                                        },
+                                        onUploadPdf = {
+                                            viewModel.uploadBloodReportPdf()
                                         }
                                     )
                                 }
