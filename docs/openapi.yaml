@@ -2,9 +2,10 @@ openapi: 3.1.0
 info:
   title: SortMyPlate Core Headless API
   description: >
-    Enterprise-grade backend-heavy API for biomarker-driven personalized nutrition.
-    Supports dynamic session endpoint discovery (/bootstrap), Google Sign-In,
-    AES-256-GCM PHI ingestion, family/household circles, and instant explainable next-meal recommendations.
+    AI-driven, zero-trust biomarker nutrition engine. Features AES-256-GCM
+    Field-Level Encryption, Google Sign-In / OAuth 2.0, dynamic endpoint
+    discovery (/bootstrap), multi-group household/flat circles, merged PDF lab
+    ingestion, and explainable next-meal recommendations with daily slot quotas.
   version: 1.0.0
 servers:
   - url: https://j6tgemptpq36.ramnaymcloud.com
@@ -16,12 +17,22 @@ security:
   - BearerAuth: []
 
 paths:
+  /:
+    get:
+      summary: Service info or compiled KMP web index
+      operationId: serveIndex
+      security: []
+      responses:
+        '200':
+          description: Returns KMP WasmJs index.html if present or API service metadata
+
   /bootstrap:
     get:
       summary: Dynamic Session Endpoint Discovery
       description: >
-        Frontends make their first request here on startup to retrieve the base URL
-        and session endpoint map (avoiding hardcoded endpoints across mobile and web clients).
+        Frontends make their first request here on startup to retrieve the base URL,
+        Google auth feature flags, and session endpoint map (avoiding hardcoded
+        endpoints across mobile and web clients).
       operationId: getBootstrapEndpoints
       security: []
       responses:
@@ -41,10 +52,39 @@ paths:
                   base_url:
                     type: string
                     example: "https://j6tgemptpq36.ramnaymcloud.com"
+                  google_client_id:
+                    type: string
+                    nullable: true
+                  google_oauth_enabled:
+                    type: boolean
+                  google_gis_enabled:
+                    type: boolean
                   endpoints:
                     type: object
                     additionalProperties:
                       type: string
+                    example:
+                      health: "/health"
+                      llm_status: "/health/llm-status"
+                      auth_google: "/v1/auth/google"
+                      auth_google_login: "/v1/auth/google/login"
+                      auth_google_exchange: "/v1/auth/google/exchange"
+                      auth_google_session: "/v1/auth/google/session/{oauth_state}"
+                      auth_me: "/v1/auth/me"
+                      auth_profile: "/v1/auth/profile"
+                      auth_reset: "/v1/auth/reset"
+                      groups_create: "/v1/groups/create"
+                      groups_join: "/v1/groups/join"
+                      groups_leave: "/v1/groups/{group_id}/leave"
+                      groups_my: "/v1/groups/my"
+                      groups_members: "/v1/groups/{group_id}/members"
+                      biomarkers_record: "/v1/health/biomarkers/record"
+                      biomarkers_upload_pdf: "/v1/health/biomarkers/upload-pdf"
+                      biomarkers_latest: "/v1/health/biomarkers/latest"
+                      biomarkers_abnormals: "/v1/health/biomarkers/abnormals"
+                      biomarkers_encryption_status: "/v1/health/biomarkers/encryption-status"
+                      meals_next: "/v1/meals/next"
+                      meals_quota: "/v1/meals/quota"
 
   /health:
     get:
@@ -54,11 +94,155 @@ paths:
       responses:
         '200':
           description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "healthy"
+                  version:
+                    type: string
+                    example: "1.0.0"
+                  security:
+                    type: string
+                    example: "AES-256-GCM Field-Level Encryption Active"
+                  llm_provider:
+                    type: string
+                    example: "mock"
+
+  /health/llm-status:
+    get:
+      summary: Check real-time LLM provider connectivity
+      description: Tests and returns live connectivity, model, latency, and status for the configured LLM provider.
+      operationId: getLlmStatus
+      security: []
+      responses:
+        '200':
+          description: LLM connectivity diagnostic returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMStatusResponse'
+
+  /v1/auth/google/login:
+    get:
+      summary: Initiate Google OAuth 2.0 Authorization Code flow
+      operationId: googleOAuthLogin
+      security: []
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: platform
+          in: query
+          required: false
+          schema:
+            type: string
+            default: web
+        - name: redirect_to
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: response_mode
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [json]
+      responses:
+        '200':
+          description: JSON OAuth initiation payload (when response_mode=json)
+        '302':
+          description: Redirects to Google OAuth consent screen
+        '501':
+          description: Google OAuth credentials not configured on server
+
+  /v1/auth/google/callback:
+    get:
+      summary: Google OAuth 2.0 callback handler
+      operationId: googleOAuthCallback
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: HTML status page for popup/mobile/wasm callback
+        '302':
+          description: Redirect back to client with oauth_state and oauth_code
+
+  /v1/auth/google/exchange:
+    post:
+      summary: Exchange completed OAuth state for AuthResponse
+      operationId: exchangeGoogleOAuthSession
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OAuthExchangeRequest'
+      responses:
+        '200':
+          description: One-time encrypted AuthResponse exchanged successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '403':
+          description: Invalid OAuth exchange code
+        '404':
+          description: OAuth session not found
+        '409':
+          description: OAuth session not ready or already consumed
+        '410':
+          description: OAuth session expired
+
+  /v1/auth/google/session/{oauth_state}:
+    get:
+      summary: Poll Google OAuth session state
+      operationId: pollGoogleOAuthSession
+      security: []
+      parameters:
+        - name: oauth_state
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current OAuth session status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthSessionPollResponse'
+        '400':
+          description: Invalid OAuth state parameter
+        '404':
+          description: OAuth session not found
 
   /v1/auth/google:
     post:
       summary: Google Sign-In Authentication
-      description: Verifies Google ID token (when configured) or OAuth payload and returns a JWT plus synthetic medical subject_token.
+      description: Verifies Google ID token, OAuth access token, or profile claims and returns a JWT plus synthetic medical subject_token.
       operationId: googleSignIn
       security: []
       requestBody:
@@ -66,24 +250,61 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                id_token:
-                  type: string
-                email:
-                  type: string
-                name:
-                  type: string
-                allergies:
-                  type: array
-                  items:
-                    type: string
-                diet_preference:
-                  type: string
-                  default: omnivore
+              $ref: '#/components/schemas/GoogleAuthRequest'
       responses:
         '200':
           description: Signed in successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+
+  /v1/auth/me:
+    get:
+      summary: Get authenticated user profile
+      operationId: getMe
+      responses:
+        '200':
+          description: Authenticated user details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+
+  /v1/auth/profile:
+    put:
+      summary: Update authenticated user profile and preferences
+      operationId: updateProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdateRequest'
+      responses:
+        '200':
+          description: Profile updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+
+  /v1/auth/reset:
+    post:
+      summary: Reset authenticated user's wellness state
+      description: >
+        Deletes all encrypted Zone B biomarker panels bound to the current
+        subject_token, removes all household/circle memberships, clears meal
+        recommendation history, resets diet/cuisine/allergies to defaults,
+        rotates subject_token, and issues a fresh access token.
+      operationId: resetAccount
+      responses:
+        '200':
+          description: Account wellness state reset successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
 
   /v1/groups/create:
     post:
@@ -103,6 +324,10 @@ paths:
       responses:
         '201':
           description: Group created with invite code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupResponse'
 
   /v1/groups/join:
     post:
@@ -121,22 +346,124 @@ paths:
       responses:
         '200':
           description: Joined group successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupResponse'
+        '404':
+          description: Invalid invite code
+
+  /v1/groups/{group_id}/leave:
+    post:
+      summary: Leave a household or flatmate circle
+      description: Removes the authenticated user from the group; dissolves the group if fewer than 2 members remain.
+      operationId: leaveGroup
+      parameters:
+        - name: group_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Left group successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaveGroupResponse'
+        '400':
+          description: Could not leave group or not a member
+
+  /v1/groups/my:
+    get:
+      summary: List all household groups for the authenticated user
+      description: Returns all circles the user belongs to, including member_count and is_active (true when member_count >= 2).
+      operationId: getMyGroups
+      responses:
+        '200':
+          description: List of user's groups
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GroupResponse'
+
+  /v1/groups/{group_id}/members:
+    get:
+      summary: List members of a household group
+      operationId: getGroupMembers
+      parameters:
+        - name: group_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Group members returned
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GroupMemberResponse'
+        '403':
+          description: Not a member of this group
+        '404':
+          description: Group not found
 
   /v1/health/biomarkers/record:
     post:
       summary: Record encrypted blood biomarker observations
       operationId: recordBiomarkers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BiomarkerUploadRequest'
       responses:
         '201':
           description: Encrypted and stored in PHI vault
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BiomarkerPanelRecord'
 
   /v1/health/biomarkers/upload-pdf:
     post:
-      summary: Upload and parse a laboratory PDF blood test report
+      summary: Upload and parse a laboratory PDF blood test report (merged)
+      description: >
+        Ingests and parses a raw laboratory PDF report via hybrid multimodal extraction.
+        Merges newly extracted markers on top of the user's latest decrypted panel
+        (updating overlapping codes and preserving unmentioned markers), re-encrypts
+        with AES-256-GCM, and saves to the Zone B PHI Vault.
       operationId: uploadPdfReport
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
       responses:
         '200':
-          description: PDF parsed and encrypted into PHI vault
+          description: PDF parsed, merged with latest panel, and encrypted into PHI vault
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BiomarkerPdfUploadResponse'
+        '400':
+          description: Non-PDF or empty file uploaded
+        '413':
+          description: PDF exceeds 12 MB limit
+        '422':
+          description: Unreadable, scanned (without AI), or no standard biomarkers detected
 
   /v1/health/biomarkers/latest:
     get:
@@ -145,36 +472,66 @@ paths:
       responses:
         '200':
           description: Decrypted latest biomarker observations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BiomarkerPanelRecord'
+        '404':
+          description: No blood report found for this profile
+
+  /v1/health/biomarkers/abnormals:
+    get:
+      summary: Fetch out-of-range biomarkers from the latest blood panel
+      operationId: getAbnormalBiomarkers
+      responses:
+        '200':
+          description: List of abnormal biomarker observations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BiomarkerObservation'
+
+  /v1/health/biomarkers/encryption-status:
+    get:
+      summary: Check Zone B AES-256-GCM encryption status
+      operationId: getEncryptionStatus
+      responses:
+        '200':
+          description: Active zero-trust encryption parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncryptionStatusResponse'
+
+  /v1/meals/quota:
+    get:
+      summary: Fetch daily meal recommendation quota
+      description: Returns usage and remaining quota across BREAKFAST, LUNCH, DINNER, and SNACK (max 3 per slot per day).
+      operationId: getMealRecommendationQuota
+      responses:
+        '200':
+          description: Daily slot quota summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealQuotaResponse'
 
   /v1/meals/next:
     post:
       summary: Retrieve the single optimal next meal with clinical explainability
-      description: Core 1-click endpoint balancing participating household members' allergies and decrypted biomarkers.
+      description: >
+        Core 1-click endpoint balancing participating household members' allergies,
+        dietary preferences, cuisine preference, daily 3-recommendation slot quota,
+        and decrypted biomarkers.
       operationId: getNextMeal
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                group_id:
-                  type: string
-                active_member_ids:
-                  type: array
-                  items:
-                    type: string
-                meal_slot:
-                  type: string
-                  enum: [BREAKFAST, LUNCH, DINNER, SNACK]
-                  default: "DINNER"
-                max_prep_time_minutes:
-                  type: integer
-                  default: 35
-                dining_mode:
-                  type: string
-                  enum: [HOME_COOKING, EAT_OUT_GUIDANCE, MEAL_KIT]
-                  default: "HOME_COOKING"
+              $ref: '#/components/schemas/MealRecommendationRequest'
       responses:
         '200':
           description: Next meal generated with clinical reasoning
@@ -182,6 +539,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MealRecommendationResponse'
+        '403':
+          description: Not a member of the specified group
+        '404':
+          description: Group or member not found
+        '422':
+          description: Invalid meal slot, single-member group violation, or no matching recipe
+        '429':
+          description: Daily per-slot recommendation limit reached
 
 components:
   securitySchemes:
@@ -191,23 +556,395 @@ components:
       bearerFormat: JWT
 
   schemas:
+    LLMStatusResponse:
+      type: object
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+        status:
+          type: string
+        latency_ms:
+          type: number
+        mode:
+          type: string
+        error:
+          type: string
+        note:
+          type: string
+
+    GoogleAuthRequest:
+      type: object
+      properties:
+        id_token:
+          type: string
+        google_access_token:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+        picture:
+          type: string
+        allergies:
+          type: array
+          items:
+            type: string
+        diet_preference:
+          type: string
+          default: omnivore
+        preferred_cuisine:
+          type: string
+          default: any
+
+    ProfileUpdateRequest:
+      type: object
+      properties:
+        full_name:
+          type: string
+        allergies:
+          type: array
+          items:
+            type: string
+        diet_preference:
+          type: string
+        preferred_cuisine:
+          type: string
+
+    OAuthExchangeRequest:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+        exchange_code:
+          type: string
+
+    AuthResponse:
+      type: object
+      required:
+        - access_token
+        - token_type
+        - user_id
+        - email
+        - full_name
+        - subject_token
+        - allergies
+        - diet_preference
+        - preferred_cuisine
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          default: bearer
+        user_id:
+          type: string
+        email:
+          type: string
+        full_name:
+          type: string
+        picture_url:
+          type: string
+          nullable: true
+        subject_token:
+          type: string
+        allergies:
+          type: array
+          items:
+            type: string
+        diet_preference:
+          type: string
+        preferred_cuisine:
+          type: string
+          default: any
+
+    OAuthSessionPollResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+        auth:
+          $ref: '#/components/schemas/AuthResponse'
+          nullable: true
+        error:
+          type: string
+          nullable: true
+
+    GroupMemberResponse:
+      type: object
+      required: [id, full_name, email, diet_preference, preferred_cuisine]
+      properties:
+        id:
+          type: string
+        full_name:
+          type: string
+        email:
+          type: string
+        picture_url:
+          type: string
+          nullable: true
+        allergies:
+          type: array
+          items:
+            type: string
+        diet_preference:
+          type: string
+        preferred_cuisine:
+          type: string
+          default: any
+
+    GroupResponse:
+      type: object
+      required: [id, name, invite_code, owner_id, members, member_count, is_active]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        invite_code:
+          type: string
+        owner_id:
+          type: string
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupMemberResponse'
+        member_count:
+          type: integer
+        is_active:
+          type: boolean
+
+    LeaveGroupResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        group_id:
+          type: string
+        dissolved:
+          type: boolean
+        remaining_members:
+          type: integer
+
+    ReferenceInterval:
+      type: object
+      properties:
+        low:
+          type: number
+          nullable: true
+        high:
+          type: number
+          nullable: true
+
+    BiomarkerObservation:
+      type: object
+      required: [code, display_name, category, numeric_value, unit, reference_interval, status]
+      properties:
+        code:
+          type: string
+        loinc_code:
+          type: string
+          nullable: true
+        display_name:
+          type: string
+        category:
+          type: string
+        numeric_value:
+          type: number
+        unit:
+          type: string
+        reference_interval:
+          $ref: '#/components/schemas/ReferenceInterval'
+        status:
+          type: string
+          enum: [OPTIMAL, NORMAL, LOW, HIGH, CRITICAL_LOW, CRITICAL_HIGH]
+
+    BiomarkerUploadRequest:
+      type: object
+      required: [observations]
+      properties:
+        lab_provider:
+          type: string
+          default: Quest/LabCorp
+        observations:
+          type: array
+          items:
+            $ref: '#/components/schemas/BiomarkerObservation'
+
+    BiomarkerPanelRecord:
+      type: object
+      required: [id, subject_token, report_date, lab_provider, observations]
+      properties:
+        id:
+          type: string
+        subject_token:
+          type: string
+        report_date:
+          type: string
+          format: date-time
+        lab_provider:
+          type: string
+        observations:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/BiomarkerObservation'
+
+    BiomarkerPdfUploadResponse:
+      allOf:
+        - $ref: '#/components/schemas/BiomarkerPanelRecord'
+        - type: object
+          required: [extracted_count, merged_total_count, preserved_count]
+          properties:
+            extracted_count:
+              type: integer
+              description: Number of unique biomarker codes extracted from the uploaded PDF.
+            merged_total_count:
+              type: integer
+              description: Total number of biomarker codes stored in the merged panel.
+            preserved_count:
+              type: integer
+              description: Number of previously recorded markers preserved without being overwritten.
+
+    EncryptionStatusResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        cipher:
+          type: string
+        subject_token:
+          type: string
+        identity_decoupled:
+          type: boolean
+        zero_trust_zone:
+          type: string
+
+    Ingredient:
+      type: object
+      properties:
+        name:
+          type: string
+        amount:
+          type: string
+        unit:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        allergens:
+          type: array
+          items:
+            type: string
+
+    SlotQuotaStatus:
+      type: object
+      required: [meal_slot, limit, used, remaining, exhausted]
+      properties:
+        meal_slot:
+          type: string
+          enum: [BREAKFAST, LUNCH, DINNER, SNACK]
+        limit:
+          type: integer
+          default: 3
+        used:
+          type: integer
+        remaining:
+          type: integer
+        exhausted:
+          type: boolean
+
+    MealQuotaResponse:
+      type: object
+      required: [date, daily_limit_per_slot, slots]
+      properties:
+        date:
+          type: string
+          example: "2026-12-30"
+        daily_limit_per_slot:
+          type: integer
+          default: 3
+        slots:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/SlotQuotaStatus'
+
+    IndividualClinicalRationale:
+      type: object
+      properties:
+        member_id:
+          type: string
+        member_name:
+          type: string
+        targeted_biomarkers:
+          type: array
+          items:
+            type: string
+        action:
+          type: string
+        mechanism:
+          type: string
+        suggested_custom_finish:
+          type: string
+          nullable: true
+
+    MealRecommendationRequest:
+      type: object
+      properties:
+        group_id:
+          type: string
+          nullable: true
+        active_member_ids:
+          type: array
+          items:
+            type: string
+          nullable: true
+        meal_slot:
+          type: string
+          enum: [BREAKFAST, LUNCH, DINNER, SNACK]
+          default: "LUNCH"
+        cuisine:
+          type: string
+          nullable: true
+          description: Desired cuisine (e.g. any, indian, mediterranean, asian, mexican, american). Saved as user preferred_cuisine when supplied.
+        max_prep_time_minutes:
+          type: integer
+          default: 35
+        dining_mode:
+          type: string
+          default: "HOME_COOKING"
+
     MealRecommendationResponse:
       type: object
       required:
         - meal_id
         - title
+        - description
+        - cuisine
+        - preferred_cuisine
+        - meal_slot
         - prep_time_minutes
         - participating_members
+        - allergens_strictly_avoided
         - macros_per_serving
         - shared_base_ingredients
+        - prep_instructions
         - member_customizations
         - overall_consensus_reasoning
+        - llm_provider_used
       properties:
         meal_id:
           type: string
         title:
           type: string
         description:
+          type: string
+        cuisine:
+          type: string
+        preferred_cuisine:
           type: string
         meal_slot:
           type: string
@@ -228,34 +965,21 @@ components:
         shared_base_ingredients:
           type: array
           items:
-            type: object
-            properties:
-              name:
-                type: string
-              amount:
-                type: string
-              unit:
-                type: string
+            $ref: '#/components/schemas/Ingredient'
+        prep_instructions:
+          type: array
+          items:
+            type: string
         member_customizations:
           type: array
           items:
-            type: object
-            properties:
-              member_id:
-                type: string
-              member_name:
-                type: string
-              targeted_biomarkers:
-                type: array
-                items:
-                  type: string
-              action:
-                type: string
-              mechanism:
-                type: string
-              suggested_custom_finish:
-                type: string
+            $ref: '#/components/schemas/IndividualClinicalRationale'
         overall_consensus_reasoning:
           type: string
         llm_provider_used:
           type: string
+        slot_quotas:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/SlotQuotaStatus'
+          nullable: true

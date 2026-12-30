@@ -16,11 +16,9 @@
   </defs>
   <rect width="512" height="512" rx="115" fill="url(#bg)"/>
   <rect width="512" height="512" rx="115" fill="url(#aura)"/>
-  <!-- Segmented Precision Plate Ring -->
   <path d="M 359 132 A 161 161 0 0 0 115 334" fill="none" stroke="#FAFBF7" stroke-width="29" stroke-linecap="round"/>
   <path d="M 170 392 A 161 161 0 0 0 397 334" fill="none" stroke="#49C983" stroke-width="29" stroke-linecap="round"/>
   <path d="M 417 266 A 161 161 0 0 0 404 192" fill="none" stroke="#A6EB82" stroke-width="29" stroke-linecap="round"/>
-  <!-- Botanical Leaf Centerpiece -->
   <path d="M182 335 C177 223 243 166 335 172 C338 276 271 340 182 335 Z" fill="url(#leaf)"/>
   <path d="M172 346 Q228 276 294 212" fill="none" stroke="#13251B" stroke-width="12" stroke-linecap="round"/>
 </svg>

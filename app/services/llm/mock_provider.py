@@ -43,11 +43,12 @@ class MockLLMProvider(BaseLLMProvider):
     ) -> Tuple[str, List[IndividualClinicalRationale]]:
         
         member_names = [c.user.full_name for c in contexts]
+        cuisine_label = recipe.cuisine.replace("_", " ").title()
         if len(member_names) == 1:
-            group_summary = f"Selected '{recipe.title}' as the optimal solitary meal tailored precisely to {member_names[0]}'s latest metabolic panel."
+            group_summary = f"Selected {cuisine_label} '{recipe.title}' as the optimal solitary meal tailored precisely to {member_names[0]}'s latest metabolic panel."
         else:
             group_summary = (
-                f"Multi-member consensus recipe: '{recipe.title}' safely balances dietary constraints across "
+                f"Multi-member {cuisine_label} consensus recipe: '{recipe.title}' safely balances dietary constraints across "
                 f"{', '.join(member_names)} with a shared low-glycemic, cardioprotective base and personalized finishing toppings."
             )
 

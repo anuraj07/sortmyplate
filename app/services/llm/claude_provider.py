@@ -2,8 +2,13 @@ import json
 import logging
 from typing import List, Dict, Tuple
 import httpx
+from app.services.knowledge_retriever import (
+    format_knowledge_for_prompt,
+    retrieve_relevant_knowledge,
+)
 from app.services.llm.base import BaseLLMProvider
 from app.services.llm.mock_provider import MockLLMProvider
+from app.services.llm.prompts import CLINICAL_REASONING_RAW_JSON_SYSTEM_PROMPT
 from app.domain.recipes import Recipe, CustomFinish
 from app.domain.recommendations import IndividualClinicalRationale
 from app.core.config import settings
@@ -29,6 +34,27 @@ class ClaudeProvider(BaseLLMProvider):
             logger.info("ANTHROPIC_API_KEY not set. Using deterministic clinical provider.")
             return await self._fallback.generate_clinical_reasoning(recipe, contexts, assigned_finishes)
 
+        abnormal_codes = {
+            obs.code.upper()
+            for ctx in contexts
+            for obs in getattr(ctx, "abnormals", [])
+        }
+        recipe_tags = {
+            tag
+            for ing in recipe.base_ingredients
+            for tag in getattr(ing, "tags", [])
+        }
+        for finish in assigned_finishes.values():
+            for ing in finish.ingredients:
+                recipe_tags.update(getattr(ing, "tags", []))
+
+        knowledge_snippets = retrieve_relevant_knowledge(
+            biomarker_codes=abnormal_codes,
+            query_tags=recipe_tags,
+            top_k=5,
+        )
+        clinical_rag_context = format_knowledge_for_prompt(knowledge_snippets, compact=True)
+
         prompt_payload = {
             "recipe": recipe.model_dump(),
             "members": [
@@ -38,15 +64,11 @@ class ClaudeProvider(BaseLLMProvider):
                     "custom_finish": assigned_finishes[ctx.user.id].model_dump() if ctx.user.id in assigned_finishes else None
                 }
                 for ctx in contexts
-            ]
+            ],
+            "clinical_knowledge_context": clinical_rag_context,
         }
 
-        system_prompt = (
-            "You are an expert clinical nutrition scientist and metabolomics physician. "
-            "Explain precisely why this recommended meal benefits each participating member based on their specific blood biomarkers. "
-            "You must return ONLY raw JSON conforming to this schema: "
-            "{\"overall_summary\": \"...\", \"individual_rationales\": [{\"member_name\": \"...\", \"action\": \"...\", \"mechanism\": \"...\"}]}"
-        )
+        system_prompt = CLINICAL_REASONING_RAW_JSON_SYSTEM_PROMPT
 
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:

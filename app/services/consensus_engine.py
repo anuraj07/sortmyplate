@@ -1,8 +1,8 @@
 import json
-from typing import List, Dict, Set, Tuple
+from typing import List, Dict, Set, Tuple, Optional, Iterable
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import UserDB
-from app.domain.recipes import Recipe, CustomFinish
+from app.domain.recipes import Recipe, CustomFinish, normalize_cuisine
 from app.domain.biomarkers import BiomarkerObservation
 from app.repositories.biomarker_repo import biomarker_repo
 from app.services.recipe_service import recipe_service
@@ -43,7 +43,10 @@ class ConsensusEngine:
     def score_recipe_for_group(self, recipe: Recipe, contexts: List[MemberProfileContext]) -> float:
         score = 100.0
 
-        total_apob_need = sum(1 for c in contexts if "APOB" in c.abnormal_codes or "LDL_C" in c.abnormal_codes)
+        total_apob_need = sum(
+            1 for c in contexts
+            if "APOB" in c.abnormal_codes or "LDL_C" in c.abnormal_codes or "TRIGLYCERIDES" in c.abnormal_codes
+        )
         total_hba1c_need = sum(1 for c in contexts if "HBA1C" in c.abnormal_codes or "FASTING_GLUCOSE" in c.abnormal_codes)
         total_ferritin_need = sum(1 for c in contexts if "FERRITIN" in c.abnormal_codes)
         total_hscrp_need = sum(1 for c in contexts if "HS_CRP" in c.abnormal_codes)
@@ -80,30 +83,90 @@ class ConsensusEngine:
         session: AsyncSession,
         users: List[UserDB],
         meal_slot: str,
-        max_prep_time: int
+        max_prep_time: int,
+        preferred_cuisine: str = "any",
+        recent_recipe_ids: Optional[Iterable[str]] = None,
+        day_recent_recipe_ids: Optional[Iterable[str]] = None,
     ) -> Tuple[Recipe, Set[str], List[MemberProfileContext], Dict[str, CustomFinish]]:
         all_allergens, required_diets, contexts = await self.resolve_participating_members(session, users)
-        
+        desired_cuisine = normalize_cuisine(preferred_cuisine)
+
+        slot_counts: Dict[str, int] = {}
+        slot_last_index: Dict[str, int] = {}
+        for idx, rid in enumerate(recent_recipe_ids or ()):
+            slot_counts[rid] = slot_counts.get(rid, 0) + 1
+            slot_last_index[rid] = idx
+
+        day_counts: Dict[str, int] = {}
+        day_last_index: Dict[str, int] = {}
+        for idx, rid in enumerate(day_recent_recipe_ids or ()):
+            day_counts[rid] = day_counts.get(rid, 0) + 1
+            day_last_index[rid] = idx
+
+        recent_slot_set = set(slot_counts.keys())
+
         candidates = recipe_service.find_eligible_recipes(
             banned_allergens=all_allergens,
             required_diet_types=required_diets,
             meal_slot=meal_slot,
-            max_prep_time=max_prep_time
+            max_prep_time=max_prep_time,
+            preferred_cuisine=desired_cuisine
         )
 
-        if not candidates:
+        if not candidates or all(r.id in recent_slot_set for r in candidates):
+            relaxed = recipe_service.find_eligible_recipes(
+                banned_allergens=all_allergens,
+                required_diet_types=required_diets,
+                meal_slot=meal_slot,
+                max_prep_time=max_prep_time + 15,
+                preferred_cuisine=desired_cuisine
+            )
+            if relaxed and (not candidates or any(r.id not in recent_slot_set for r in relaxed)):
+                candidates = relaxed
+
+        # Safety guardrail: if strict allergens/diets eliminate every recipe in a specific cuisine,
+        # gracefully fall back to the safest eligible dish across other cuisines rather than failing.
+        if not candidates and desired_cuisine != "any":
             candidates = recipe_service.find_eligible_recipes(
                 banned_allergens=all_allergens,
                 required_diet_types=required_diets,
                 meal_slot=meal_slot,
-                max_prep_time=max_prep_time + 15
+                max_prep_time=max_prep_time + 15,
+                preferred_cuisine="any"
             )
 
         if not candidates:
             raise ValueError(f"No safe recipe found matching allergen constraints: {list(all_allergens)}")
 
+        recipe_cuisine_by_id = {r.id: normalize_cuisine(r.cuisine) for r in recipe_service.get_all_recipes()}
+        slot_cuisine_counts: Dict[str, int] = {}
+        for rid, cnt in slot_counts.items():
+            c = recipe_cuisine_by_id.get(rid)
+            if c:
+                slot_cuisine_counts[c] = slot_cuisine_counts.get(c, 0) + cnt
+        day_cuisine_counts: Dict[str, int] = {}
+        for rid, cnt in day_counts.items():
+            c = recipe_cuisine_by_id.get(rid)
+            if c:
+                day_cuisine_counts[c] = day_cuisine_counts.get(c, 0) + cnt
+
         scored = [(r, self.score_recipe_for_group(r, contexts)) for r in candidates]
-        scored.sort(key=lambda x: x[1], reverse=True)
+        scored.sort(
+            key=lambda x: (
+                slot_counts.get(x[0].id, 0) == 0,
+                -slot_counts.get(x[0].id, 0),
+                -slot_last_index.get(x[0].id, -1),
+                day_counts.get(x[0].id, 0) == 0,
+                -day_counts.get(x[0].id, 0),
+                -day_last_index.get(x[0].id, -1),
+                x[1],
+                slot_cuisine_counts.get(normalize_cuisine(x[0].cuisine), 0) == 0,
+                -slot_cuisine_counts.get(normalize_cuisine(x[0].cuisine), 0),
+                day_cuisine_counts.get(normalize_cuisine(x[0].cuisine), 0) == 0,
+                -day_cuisine_counts.get(normalize_cuisine(x[0].cuisine), 0),
+            ),
+            reverse=True,
+        )
         best_recipe = scored[0][0]
 
         assigned_finishes: Dict[str, CustomFinish] = {}

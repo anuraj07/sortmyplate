@@ -13,8 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.db.models import UserDB, OAuthSessionDB
 from app.repositories.user_repo import user_repo
+from app.repositories.biomarker_repo import biomarker_repo
+from app.repositories.group_repo import group_repo
+from app.repositories.recommendation_repo import recommendation_repo
+from app.domain.recipes import normalize_cuisine
 from app.core.crypto import fle_service
-from app.core.security import create_access_token, resolve_public_base_url
+from app.core.security import create_access_token, generate_subject_token, resolve_public_base_url
 from app.core.config import settings
 from app.api.deps import get_current_user
 
@@ -35,6 +39,7 @@ class GoogleAuthRequest(BaseModel):
     picture: Optional[str] = None
     allergies: Optional[List[str]] = None
     diet_preference: Optional[str] = None
+    preferred_cuisine: Optional[str] = None
 
 
 class OAuthExchangeRequest(BaseModel):
@@ -46,6 +51,7 @@ class ProfileUpdateRequest(BaseModel):
     full_name: Optional[str] = None
     allergies: Optional[List[str]] = None
     diet_preference: Optional[str] = None
+    preferred_cuisine: Optional[str] = None
 
 
 class AuthResponse(BaseModel):
@@ -58,6 +64,7 @@ class AuthResponse(BaseModel):
     subject_token: str
     allergies: List[str] = []
     diet_preference: str
+    preferred_cuisine: str = "any"
 
 
 class OAuthSessionPollResponse(BaseModel):
@@ -77,6 +84,7 @@ def _build_auth_response(user: UserDB, token: str = "") -> AuthResponse:
         subject_token=user.subject_token,
         allergies=allergies_list,
         diet_preference=user.diet_preference,
+        preferred_cuisine=normalize_cuisine(getattr(user, "preferred_cuisine", "any")),
     )
 
 
@@ -618,6 +626,7 @@ async def google_sign_in(body: GoogleAuthRequest, session: AsyncSession = Depend
         picture_url=picture,
         allergies=body.allergies,
         diet_preference=body.diet_preference,
+        preferred_cuisine=body.preferred_cuisine,
     )
 
     token = create_access_token(subject=user.id)
@@ -641,7 +650,38 @@ async def update_profile(
         current_user.allergies = json.dumps([a.lower().strip() for a in body.allergies if a.strip()])
     if body.diet_preference is not None:
         current_user.diet_preference = body.diet_preference.strip()
+    if body.preferred_cuisine is not None:
+        current_user.preferred_cuisine = normalize_cuisine(body.preferred_cuisine)
 
     await session.commit()
     await session.refresh(current_user)
     return _build_auth_response(current_user)
+
+
+@router.post("/reset", response_model=AuthResponse)
+async def reset_account(
+    current_user: UserDB = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+):
+    """
+    Resets the authenticated user's wellness state for a fresh start:
+    - Deletes all encrypted Zone B biomarker panels bound to the current subject_token
+    - Removes all household/circle memberships (transferring ownership or removing empty groups)
+    - Resets dietary preference, preferred cuisine, and allergy guardrails to defaults
+    - Rotates the synthetic Zone B subject_token and issues a fresh access token
+    """
+    old_subject_token = current_user.subject_token
+    await biomarker_repo.delete_panels_for_subject(session, old_subject_token, commit=False)
+    await group_repo.remove_user_from_all_groups(session, current_user.id, commit=False)
+    await recommendation_repo.delete_recommendations_for_user(session, current_user.id, commit=False)
+
+    current_user.subject_token = generate_subject_token()
+    current_user.diet_preference = "omnivore"
+    current_user.preferred_cuisine = "any"
+    current_user.allergies = "[]"
+
+    await session.commit()
+    await session.refresh(current_user)
+
+    fresh_token = create_access_token(subject=current_user.id)
+    return _build_auth_response(current_user, token=fresh_token)

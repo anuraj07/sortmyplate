@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.db.models import UserDB
+from app.domain.recipes import normalize_cuisine
 from app.repositories.group_repo import group_repo
 from app.api.deps import get_current_user
 
@@ -23,6 +24,7 @@ class GroupMemberResponse(BaseModel):
     picture_url: Optional[str] = None
     allergies: List[str] = []
     diet_preference: str
+    preferred_cuisine: str = "any"
 
 class GroupResponse(BaseModel):
     id: str
@@ -30,6 +32,36 @@ class GroupResponse(BaseModel):
     invite_code: str
     owner_id: str
     members: List[GroupMemberResponse] = []
+    member_count: int = 0
+    is_active: bool = False
+
+
+def _build_group_member_responses(members_db: List[UserDB]) -> List[GroupMemberResponse]:
+    return [
+        GroupMemberResponse(
+            id=m.id,
+            full_name=m.full_name,
+            email=m.email,
+            picture_url=m.picture_url,
+            allergies=json.loads(m.allergies) if m.allergies else [],
+            diet_preference=m.diet_preference,
+            preferred_cuisine=normalize_cuisine(getattr(m, "preferred_cuisine", "any"))
+        )
+        for m in members_db
+    ]
+
+
+def _build_group_response(group, members_db: List[UserDB]) -> GroupResponse:
+    members = _build_group_member_responses(members_db)
+    return GroupResponse(
+        id=group.id,
+        name=group.name,
+        invite_code=group.invite_code,
+        owner_id=group.owner_id,
+        members=members,
+        member_count=len(members),
+        is_active=len(members) >= 2,
+    )
 
 @router.post("/create", response_model=GroupResponse, status_code=status.HTTP_201_CREATED)
 async def create_group(
@@ -39,26 +71,7 @@ async def create_group(
 ):
     group = await group_repo.create_group(session, owner_id=current_user.id, name=body.name)
     members_db = await group_repo.get_group_members(session, group.id)
-    
-    members = [
-        GroupMemberResponse(
-            id=m.id,
-            full_name=m.full_name,
-            email=m.email,
-            picture_url=m.picture_url,
-            allergies=json.loads(m.allergies) if m.allergies else [],
-            diet_preference=m.diet_preference
-        )
-        for m in members_db
-    ]
-
-    return GroupResponse(
-        id=group.id,
-        name=group.name,
-        invite_code=group.invite_code,
-        owner_id=group.owner_id,
-        members=members
-    )
+    return _build_group_response(group, members_db)
 
 @router.post("/join", response_model=GroupResponse)
 async def join_group(
@@ -69,27 +82,9 @@ async def join_group(
     group = await group_repo.join_group(session, user_id=current_user.id, invite_code=body.invite_code)
     if not group:
         raise HTTPException(status_code=404, detail="Invalid invite code")
-    
-    members_db = await group_repo.get_group_members(session, group.id)
-    members = [
-        GroupMemberResponse(
-            id=m.id,
-            full_name=m.full_name,
-            email=m.email,
-            picture_url=m.picture_url,
-            allergies=json.loads(m.allergies) if m.allergies else [],
-            diet_preference=m.diet_preference
-        )
-        for m in members_db
-    ]
 
-    return GroupResponse(
-        id=group.id,
-        name=group.name,
-        invite_code=group.invite_code,
-        owner_id=group.owner_id,
-        members=members
-    )
+    members_db = await group_repo.get_group_members(session, group.id)
+    return _build_group_response(group, members_db)
 
 @router.post("/{group_id}/leave")
 async def leave_group(
@@ -97,10 +92,20 @@ async def leave_group(
     current_user: UserDB = Depends(get_current_user),
     session: AsyncSession = Depends(get_db)
 ):
-    success = await group_repo.leave_group(session, user_id=current_user.id, group_id=group_id)
-    if not success:
+    leave_result = await group_repo.leave_group(session, user_id=current_user.id, group_id=group_id)
+    if leave_result is None:
         raise HTTPException(status_code=400, detail="Could not leave group or not a member")
-    return {"message": "Left group successfully", "group_id": group_id}
+    dissolved = bool(leave_result.get("dissolved"))
+    return {
+        "message": (
+            "Left group. Group dissolved because a person cannot be alone in a group."
+            if dissolved
+            else "Left group successfully"
+        ),
+        "group_id": group_id,
+        "dissolved": dissolved,
+        "remaining_members": leave_result.get("remaining_count", 0),
+    }
 
 @router.get("/my", response_model=List[GroupResponse])
 async def get_my_groups(
@@ -111,24 +116,7 @@ async def get_my_groups(
     out = []
     for g in groups_db:
         members_db = await group_repo.get_group_members(session, g.id)
-        members = [
-            GroupMemberResponse(
-                id=m.id,
-                full_name=m.full_name,
-                email=m.email,
-                picture_url=m.picture_url,
-                allergies=json.loads(m.allergies) if m.allergies else [],
-                diet_preference=m.diet_preference
-            )
-            for m in members_db
-        ]
-        out.append(GroupResponse(
-            id=g.id,
-            name=g.name,
-            invite_code=g.invite_code,
-            owner_id=g.owner_id,
-            members=members
-        ))
+        out.append(_build_group_response(g, members_db))
     return out
 
 @router.get("/{group_id}/members", response_model=List[GroupMemberResponse])
@@ -145,14 +133,4 @@ async def get_group_members(
     if not any(m.id == current_user.id for m in members_db):
         raise HTTPException(status_code=403, detail="Not a member of this group")
         
-    return [
-        GroupMemberResponse(
-            id=m.id,
-            full_name=m.full_name,
-            email=m.email,
-            picture_url=m.picture_url,
-            allergies=json.loads(m.allergies) if m.allergies else [],
-            diet_preference=m.diet_preference
-        )
-        for m in members_db
-    ]
+    return _build_group_member_responses(members_db)

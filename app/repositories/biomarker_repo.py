@@ -1,7 +1,7 @@
 from typing import Optional, List, Dict
 from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, delete
 from app.db.models import BiomarkerPanelDB
 from app.domain.biomarkers import (
     BiomarkerObservation,
@@ -85,5 +85,19 @@ class BiomarkerRepository:
             ]:
                 abnormals.append(obs)
         return abnormals
+
+    async def delete_panels_for_subject(
+        self,
+        session: AsyncSession,
+        subject_token: str,
+        commit: bool = True
+    ) -> int:
+        stmt = delete(BiomarkerPanelDB).where(BiomarkerPanelDB.subject_token == subject_token)
+        result = await session.execute(stmt)
+        if commit:
+            await session.commit()
+        else:
+            await session.flush()
+        return result.rowcount or 0
 
 biomarker_repo = BiomarkerRepository()

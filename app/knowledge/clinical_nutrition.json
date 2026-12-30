@@ -1,0 +1,345 @@
+{
+  "version": "1.0",
+  "description": "Curated clinical nutrition evidence base for SortMyPlate RAG recipe generation and de-identified biomarker reasoning.",
+  "biomarkers": [
+    {
+      "biomarker_code": "APOB",
+      "display_name": "Apolipoprotein B (ApoB)",
+      "aliases": ["APOB", "Apo-B", "ApoB-100"],
+      "clinical_goal": "Reduce hepatic VLDL/LDL particle secretion and increase intestinal bile-acid and cholesterol clearance.",
+      "recipe_thresholds": {
+        "saturated_fat_g_max": 4.0,
+        "fiber_g_min": 8.0,
+        "required_flags": ["is_low_saturated_fat", "is_high_soluble_fiber"]
+      },
+      "beneficial_ingredients": [
+        "oats (beta-glucan)",
+        "barley",
+        "psyllium",
+        "ground flaxseed",
+        "chia seeds",
+        "lentils and legumes",
+        "avocado (phytosterols)",
+        "pumpkin seeds (pepitas)",
+        "extra virgin olive oil (oleic acid + polyphenols)"
+      ],
+      "custom_finish_ideas": [
+        "Avocado & toasted pumpkin seed sterol topper",
+        "Milled golden flax & chia mucilage sprinkle",
+        "Hulled hemp heart & olive tapenade"
+      ],
+      "avoid_or_limit": [
+        "High saturated fat (> 4g per serving) such as heavy butter, ghee, fatty red meat, or full-fat coconut cream",
+        "Trans fats and refined simple sugars"
+      ],
+      "mechanism_summary": "Viscous soluble fiber traps intestinal bile acids for fecal excretion, forcing hepatic upregulation of LDL receptors and accelerating ApoB particle clearance; plant sterols compete with dietary cholesterol for micellar uptake.",
+      "keywords": ["apob", "lipids", "cholesterol", "soluble_fiber", "high_soluble_fiber", "phytosterols", "beta_glucan", "bile", "low_saturated_fat"]
+    },
+    {
+      "biomarker_code": "LDL_C",
+      "display_name": "LDL Cholesterol",
+      "aliases": ["LDL_C", "LDL", "Direct LDL"],
+      "clinical_goal": "Minimize saturated fatty acid intake and maximize viscous fiber + phytosterols to enhance hepatic LDL receptor activity.",
+      "recipe_thresholds": {
+        "saturated_fat_g_max": 4.0,
+        "fiber_g_min": 8.0,
+        "required_flags": ["is_low_saturated_fat", "is_high_soluble_fiber"]
+      },
+      "beneficial_ingredients": [
+        "beluga lentils",
+        "chickpeas",
+        "steel-cut oats",
+        "ground flaxseed",
+        "okra",
+        "eggplant",
+        "extra virgin olive oil"
+      ],
+      "custom_finish_ideas": [
+        "Phytosterol pepita & avocado finish",
+        "Roasted flaxseed & herb podi"
+      ],
+      "avoid_or_limit": [
+        "Saturated fat above 4g/serving",
+        "Ultra-processed refined oils"
+      ],
+      "mechanism_summary": "Keeping saturated fat <= 4g prevents SREBP-2 suppression of hepatic LDL receptors while soluble fibers and plant sterols lower intestinal cholesterol absorption.",
+      "keywords": ["ldl", "ldl_c", "cholesterol", "soluble_fiber", "high_soluble_fiber", "phytosterols", "low_saturated_fat"]
+    },
+    {
+      "biomarker_code": "HDL_C",
+      "display_name": "HDL Cholesterol",
+      "aliases": ["HDL_C", "HDL"],
+      "clinical_goal": "Support reverse cholesterol transport using monounsaturated fats and polyphenol-rich plant oils without excess refined carbohydrate.",
+      "recipe_thresholds": {
+        "glycemic_load_max": 10.0,
+        "saturated_fat_g_max": 4.0
+      },
+      "beneficial_ingredients": [
+        "extra virgin olive oil",
+        "avocado",
+        "kalamata olives",
+        "hemp hearts",
+        "chia seeds",
+        "wild salmon"
+      ],
+      "custom_finish_ideas": [
+        "Unfiltered extra virgin olive oil & oregano drizzle",
+        "Avocado & hemp heart topper"
+      ],
+      "avoid_or_limit": [
+        "Refined starches and added sugars that depress HDL-C functionality"
+      ],
+      "mechanism_summary": "Monounsaturated oleic acid and olive polyphenols enhance paraoxonase-1 (PON1) antioxidant capacity on HDL particles and support macrophage cholesterol efflux.",
+      "keywords": ["hdl", "hdl_c", "monounsaturated_fat", "polyphenol_rich", "olive", "avocado", "omega3"]
+    },
+    {
+      "biomarker_code": "TRIGLYCERIDES",
+      "display_name": "Triglycerides",
+      "aliases": ["TRIGLYCERIDES", "TG"],
+      "clinical_goal": "Blunt hepatic de novo lipogenesis via low glycemic load, intact fiber, and omega-3 fatty acids.",
+      "recipe_thresholds": {
+        "glycemic_load_max": 10.0,
+        "fiber_g_min": 8.0,
+        "required_flags": ["is_low_glycemic", "is_high_soluble_fiber"]
+      },
+      "beneficial_ingredients": [
+        "chia seeds",
+        "ground flaxseed",
+        "hemp hearts",
+        "legumes",
+        "leafy greens",
+        "wild salmon"
+      ],
+      "custom_finish_ideas": [
+        "Hydrated chia & flax omega-3 topper",
+        "Apple cider & herb vinaigrette"
+      ],
+      "avoid_or_limit": [
+        "High glycemic load (> 10), fructose syrups, refined white rice/flour"
+      ],
+      "mechanism_summary": "Low glycemic load reduces insulin-driven hepatic VLDL-triglyceride assembly while ALA/EPA/DHA omega-3s activate PPAR-alpha fatty acid oxidation.",
+      "keywords": ["triglycerides", "tg", "omega3", "low_glycemic", "high_soluble_fiber", "alpha_linolenic_acid"]
+    },
+    {
+      "biomarker_code": "HBA1C",
+      "display_name": "Hemoglobin A1c (HbA1c)",
+      "aliases": ["HBA1C", "A1C"],
+      "clinical_goal": "Flatten postprandial glucose and insulin excursions using low glycemic load (GL <= 10.0), resistant starch, viscous fiber, and organic acids.",
+      "recipe_thresholds": {
+        "glycemic_load_max": 10.0,
+        "fiber_g_min": 8.0,
+        "required_flags": ["is_low_glycemic"]
+      },
+      "beneficial_ingredients": [
+        "lentils and chickpeas",
+        "buckwheat",
+        "pearl millet",
+        "sorghum (jowar)",
+        "fenugreek seeds",
+        "ceylon cinnamon",
+        "chia seeds",
+        "apple cider / balsamic / rice vinegar",
+        "broccoli / okra / leafy greens"
+      ],
+      "custom_finish_ideas": [
+        "Ceylon cinnamon & hydrated chia gel",
+        "Toasted fenugreek & cumin tempering",
+        "Herb apple-cider vinegar splash"
+      ],
+      "avoid_or_limit": [
+        "High glycemic load (> 10), polished white rice, refined flour, added sugars"
+      ],
+      "mechanism_summary": "Intact legume cell walls, resistant starch, and viscous mucilage slow gastric emptying and alpha-amylase digestion; acetic acid and fenugreek 4-hydroxyisoleucine enhance peripheral GLUT4 glucose uptake.",
+      "keywords": ["hba1c", "a1c", "glucose", "glycemic", "low_glycemic", "resistant_starch", "insulin_sensitizer", "soluble_fiber"]
+    },
+    {
+      "biomarker_code": "FASTING_GLUCOSE",
+      "display_name": "Fasting Glucose",
+      "aliases": ["FASTING_GLUCOSE", "FBG", "FPG"],
+      "clinical_goal": "Improve overnight hepatic insulin sensitivity and minimize evening/morning glycemic spikes.",
+      "recipe_thresholds": {
+        "glycemic_load_max": 10.0,
+        "required_flags": ["is_low_glycemic"]
+      },
+      "beneficial_ingredients": [
+        "legumes",
+        "quinoa",
+        "buckwheat",
+        "chia",
+        "cinnamon",
+        "vinegar",
+        "leafy greens"
+      ],
+      "custom_finish_ideas": [
+        "Cider vinegar & herb drizzle",
+        "Ceylon cinnamon & chia sprinkle"
+      ],
+      "avoid_or_limit": [
+        "Refined grains and sweetened sauces"
+      ],
+      "mechanism_summary": "High fiber-to-net-carb ratios and acetic acid attenuate postprandial insulin demand and stabilize hepatic glucose output.",
+      "keywords": ["fasting_glucose", "glucose", "low_glycemic", "insulin_sensitizer", "resistant_starch"]
+    },
+    {
+      "biomarker_code": "FERRITIN",
+      "display_name": "Serum Ferritin",
+      "aliases": ["FERRITIN"],
+      "clinical_goal": "Maximize intestinal absorption of dietary iron by pairing iron-rich legumes/greens with ascorbic acid (Vitamin C) enhancers and avoiding calcium/tannin inhibitors in the finish.",
+      "recipe_thresholds": {
+        "required_flags": ["is_rich_iron"]
+      },
+      "beneficial_ingredients": [
+        "black lentils",
+        "chickpeas",
+        "spinach",
+        "swiss chard",
+        "kale",
+        "collard greens",
+        "pumpkin seeds",
+        "lemon/lime juice",
+        "red bell pepper",
+        "tomato",
+        "amla / citrus zest"
+      ],
+      "custom_finish_ideas": [
+        "Fresh squeezed lemon or lime + minced parsley gremolata",
+        "Diced red bell pepper & citrus salsa",
+        "Blood orange or pomegranate Vitamin C topper"
+      ],
+      "avoid_or_limit": [
+        "Pairing high-calcium dairy or strong tea/coffee tannins directly with iron-rich finishes"
+      ],
+      "mechanism_summary": "Ascorbic acid (Vitamin C) reduces poorly soluble ferric iron (Fe3+) to bioavailable ferrous iron (Fe2+) and forms soluble iron-ascorbate chelates, boosting non-heme iron uptake by 200-300%.",
+      "keywords": ["ferritin", "iron", "iron_rich", "ascorbic_acid_enhancer", "vitamin_c", "folate"]
+    },
+    {
+      "biomarker_code": "HS_CRP",
+      "display_name": "High-Sensitivity C-Reactive Protein (hs-CRP)",
+      "aliases": ["HS_CRP", "CRP"],
+      "clinical_goal": "Downregulate NF-kB, COX-2, and IL-6 inflammatory signaling via polyphenol-dense herbs, spices, and cold-pressed monounsaturated/omega-3 lipids.",
+      "recipe_thresholds": {
+        "saturated_fat_g_max": 4.0,
+        "required_flags": ["is_anti_inflammatory"]
+      },
+      "beneficial_ingredients": [
+        "turmeric + black pepper (curcumin + piperine)",
+        "fresh ginger",
+        "extra virgin olive oil (oleocanthal)",
+        "rosemary",
+        "oregano",
+        "thyme",
+        "purple cabbage / berries / pomegranate",
+        "garlic",
+        "shiitake mushrooms"
+      ],
+      "custom_finish_ideas": [
+        "Cold-pressed turmeric & cracked black pepper oil",
+        "Wild oregano / rosemary polyphenol EVOO drizzle",
+        "Fresh ginger-garlic herb infusion"
+      ],
+      "avoid_or_limit": [
+        "High saturated fat, charred processed meats, refined omega-6 seed oils"
+      ],
+      "mechanism_summary": "Curcumin paired with piperine inhibits NF-kB nuclear translocation and IL-6 transcription, while olive oleocanthal selectively inhibits COX-1/COX-2 inflammatory pathways.",
+      "keywords": ["hs_crp", "crp", "inflammation", "anti_inflammatory", "curcumin", "piperine", "polyphenols", "polyphenol_rich", "oleocanthal"]
+    },
+    {
+      "biomarker_code": "VITAMIN_D3",
+      "display_name": "25-OH Vitamin D",
+      "aliases": ["VITAMIN_D3", "25_OH_D"],
+      "clinical_goal": "Provide dietary Vitamin D sources (UV-exposed mushrooms, fatty fish) alongside healthy monounsaturated lipids to facilitate micellar fat-soluble absorption.",
+      "recipe_thresholds": {
+        "saturated_fat_g_max": 4.0
+      },
+      "beneficial_ingredients": [
+        "UV-exposed shiitake or maitake mushrooms",
+        "wild salmon",
+        "extra virgin olive oil",
+        "avocado",
+        "pumpkin seeds"
+      ],
+      "custom_finish_ideas": [
+        "Extra virgin olive oil & seared UV-mushroom garnish",
+        "Avocado & magnesium-rich pepita topper"
+      ],
+      "avoid_or_limit": [
+        "Fat-free meals that impair micellar fat-soluble vitamin uptake"
+      ],
+      "mechanism_summary": "Vitamin D is lipophilic and requires co-ingested dietary monounsaturated lipids for chylomicron incorporation; magnesium from seeds acts as an enzymatic cofactor for 25-hydroxylase activation.",
+      "keywords": ["vitamin_d3", "vitamin_d", "shiitake", "mushroom", "magnesium", "monounsaturated_fat"]
+    },
+    {
+      "biomarker_code": "VITAMIN_B12",
+      "display_name": "Vitamin B12",
+      "aliases": ["VITAMIN_B12", "B12"],
+      "clinical_goal": "Support one-carbon methylation and B12 bioavailability using fermented/fortified plant substrates (nori, nutritional yeast) or marine protein where diet permits.",
+      "recipe_thresholds": {},
+      "beneficial_ingredients": [
+        "roasted nori / purple laver seaweed",
+        "fortified nutritional yeast",
+        "fermented tempeh (if soy allowed)",
+        "wild salmon (pescatarian/omnivore)"
+      ],
+      "custom_finish_ideas": [
+        "Toasted nori & fortified nutritional yeast umami sprinkle",
+        "Crispy toasted nori ribbon topper"
+      ],
+      "avoid_or_limit": [
+        "Unbalanced single-grain meals lacking B-vitamin cofactors"
+      ],
+      "mechanism_summary": "Fortified nutritional yeast and purple laver nori supply bioavailable cobalamin and folate cofactors essential for homocysteine remethylation and red blood cell maturation.",
+      "keywords": ["vitamin_b12", "b12", "nori", "nutritional_yeast", "folate", "methylation"]
+    },
+    {
+      "biomarker_code": "TSH",
+      "display_name": "Thyroid Stimulating Hormone (TSH)",
+      "aliases": ["TSH"],
+      "clinical_goal": "Support thyroid hormone synthesis and T4-to-T3 deiodinase conversion with gentle iodine (sea vegetables), selenium, zinc, and cooked crucifers.",
+      "recipe_thresholds": {},
+      "beneficial_ingredients": [
+        "nori / kelp (measured iodine)",
+        "pumpkin seeds (zinc)",
+        "sunflower seeds (selenium)",
+        "cooked cruciferous greens (kale, bok choy - lightly steamed)",
+        "lentils"
+      ],
+      "custom_finish_ideas": [
+        "Toasted sunflower & pumpkin seed selenium-zinc crunch",
+        "Toasted nori flake garnish"
+      ],
+      "avoid_or_limit": [
+        "Large amounts of raw uncooked goitrogens without iodine/selenium balance"
+      ],
+      "mechanism_summary": "Selenium-dependent iodothyronine deiodinases convert T4 into metabolically active T3 while zinc supports thyroid hormone receptor binding; light cooking neutralizes raw goitrogenic glucosinolates.",
+      "keywords": ["tsh", "thyroid", "selenium", "zinc", "nori", "kelp", "pumpkin_seeds"]
+    },
+    {
+      "biomarker_code": "URIC_ACID",
+      "display_name": "Serum Uric Acid",
+      "aliases": ["URIC_ACID", "URATE"],
+      "clinical_goal": "Protect renal urate excretion with low-purine plant proteins, Vitamin C, tart cherries/berries, and zero organ meats or high-purine seafood.",
+      "recipe_thresholds": {
+        "required_flags": ["is_low_purine"]
+      },
+      "beneficial_ingredients": [
+        "chickpeas",
+        "white beans",
+        "oats",
+        "buckwheat",
+        "bell peppers",
+        "cherries / blackberries / blueberries",
+        "lemon juice",
+        "celery seed / parsley"
+      ],
+      "custom_finish_ideas": [
+        "Fresh lemon & parsley uricosuric splash",
+        "Blackberry or tart-cherry antioxidant drizzle"
+      ],
+      "avoid_or_limit": [
+        "Organ meats, anchovies, sardines, mackerel, shellfish, red meat, high-fructose syrups"
+      ],
+      "mechanism_summary": "Low-purine plant proteins avoid excessive xanthine oxidase substrate load while ascorbic acid and anthocyanins promote uricosuric renal clearance and lower serum urate.",
+      "keywords": ["uric_acid", "urate", "low_purine", "purine", "ascorbic_acid_enhancer", "berries"]
+    }
+  ]
+}

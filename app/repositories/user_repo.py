@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.db.models import UserDB
 from app.core.security import generate_subject_token
+from app.domain.recipes import normalize_cuisine
 
 class UserRepository:
     async def get_by_id(self, session: AsyncSession, user_id: str) -> Optional[UserDB]:
@@ -29,7 +30,8 @@ class UserRepository:
         google_sub: str,
         picture_url: Optional[str] = None,
         allergies: Optional[List[str]] = None,
-        diet_preference: Optional[str] = None
+        diet_preference: Optional[str] = None,
+        preferred_cuisine: Optional[str] = None
     ) -> UserDB:
         user = await self.get_by_google_sub(session, google_sub)
         if not user:
@@ -46,6 +48,8 @@ class UserRepository:
                 user.allergies = allergies_json
             if diet_preference is not None:
                 user.diet_preference = diet_preference
+            if preferred_cuisine is not None:
+                user.preferred_cuisine = normalize_cuisine(preferred_cuisine)
         else:
             user = UserDB(
                 email=email.lower().strip(),
@@ -54,6 +58,7 @@ class UserRepository:
                 picture_url=picture_url,
                 subject_token=generate_subject_token(),
                 diet_preference=diet_preference or "omnivore",
+                preferred_cuisine=normalize_cuisine(preferred_cuisine),
                 allergies=allergies_json
             )
             session.add(user)

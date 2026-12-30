@@ -33,6 +33,16 @@ class BiomarkerPanelRecord(BaseModel):
     lab_provider: str = "Standard Diagnostics"
     observations: Dict[str, BiomarkerObservation] # Map code -> BiomarkerObservation
 
+
+class BiomarkerPdfUploadResponse(BiomarkerPanelRecord):
+    """
+    Backward-compatible extension of BiomarkerPanelRecord returned by PDF uploads
+    that merge newly extracted markers on top of the user's latest stored panel.
+    """
+    extracted_count: int = 0
+    merged_total_count: int = 0
+    preserved_count: int = 0
+
 class BiomarkerUploadRequest(BaseModel):
     lab_provider: Optional[str] = "Quest/LabCorp"
     observations: List[BiomarkerObservation]
@@ -81,5 +91,28 @@ def evaluate_status(code: str, value: float) -> BiomarkerStatus:
     elif code_upper in ["URIC_ACID", "3084-1"]:
         if value <= 6.5: return BiomarkerStatus.NORMAL
         return BiomarkerStatus.HIGH
+
+    elif code_upper in ["HDL_C", "2085-9"]:
+        if value < 40: return BiomarkerStatus.LOW
+        if value >= 60: return BiomarkerStatus.OPTIMAL
+        return BiomarkerStatus.NORMAL
+
+    elif code_upper in ["TRIGLYCERIDES", "2571-8"]:
+        if value < 100: return BiomarkerStatus.OPTIMAL
+        if value <= 150: return BiomarkerStatus.NORMAL
+        if value < 500: return BiomarkerStatus.HIGH
+        return BiomarkerStatus.CRITICAL_HIGH
+
+    elif code_upper in ["VITAMIN_B12", "2132-9"]:
+        if value < 200: return BiomarkerStatus.LOW
+        if value < 400: return BiomarkerStatus.NORMAL
+        if value <= 900: return BiomarkerStatus.OPTIMAL
+        return BiomarkerStatus.HIGH
+
+    elif code_upper in ["TSH", "3016-3"]:
+        if value < 0.4: return BiomarkerStatus.LOW
+        if value <= 4.5: return BiomarkerStatus.NORMAL
+        if value <= 10.0: return BiomarkerStatus.HIGH
+        return BiomarkerStatus.CRITICAL_HIGH
         
     return BiomarkerStatus.NORMAL

@@ -56,15 +56,28 @@ def create_application() -> FastAPI:
     app.include_router(biomarkers_router, prefix=f"{settings.API_V1_STR}/health/biomarkers", tags=["Biomarkers & Encrypted PHI Vault"])
     app.include_router(meals_router, prefix=f"{settings.API_V1_STR}/meals", tags=["Next Meal Engine"])
 
-    # Mount static assets for frontend website
+    # Mount static assets for web clients (PWA icons, KMP Web distribution)
     static_dir = os.path.join(os.path.dirname(__file__), "static")
     if os.path.exists(static_dir):
         app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
-    @app.get("/", tags=["Frontend Website"])
+    @app.get("/", tags=["Frontend & Service Info"])
     async def serve_index():
-        index_file = os.path.join(static_dir, "index.html")
-        return FileResponse(index_file)
+        """
+        Serves the compiled Kotlin Multiplatform (WasmJs) web distribution if present,
+        or returns the headless API service status and discovery manifest pointing to KMP clients.
+        """
+        kmp_index = os.path.join(static_dir, "index.html")
+        if os.path.exists(kmp_index):
+            return FileResponse(kmp_index)
+        return {
+            "service": settings.PROJECT_NAME,
+            "version": settings.VERSION,
+            "status": "online",
+            "frontend": "Kotlin Multiplatform (Android, iOS, Web/WasmJs)",
+            "docs": "/docs",
+            "bootstrap": "/bootstrap"
+        }
 
     @app.get("/bootstrap", tags=["Endpoint Discovery"])
     def get_bootstrap_endpoints(request: Request):
@@ -93,6 +106,7 @@ def create_application() -> FastAPI:
                 "auth_google_session": f"{settings.API_V1_STR}/auth/google/session/{{oauth_state}}",
                 "auth_me": f"{settings.API_V1_STR}/auth/me",
                 "auth_profile": f"{settings.API_V1_STR}/auth/profile",
+                "auth_reset": f"{settings.API_V1_STR}/auth/reset",
                 "groups_create": f"{settings.API_V1_STR}/groups/create",
                 "groups_join": f"{settings.API_V1_STR}/groups/join",
                 "groups_leave": f"{settings.API_V1_STR}/groups/{{group_id}}/leave",
@@ -103,7 +117,8 @@ def create_application() -> FastAPI:
                 "biomarkers_latest": f"{settings.API_V1_STR}/health/biomarkers/latest",
                 "biomarkers_abnormals": f"{settings.API_V1_STR}/health/biomarkers/abnormals",
                 "biomarkers_encryption_status": f"{settings.API_V1_STR}/health/biomarkers/encryption-status",
-                "meals_next": f"{settings.API_V1_STR}/meals/next"
+                "meals_next": f"{settings.API_V1_STR}/meals/next",
+                "meals_quota": f"{settings.API_V1_STR}/meals/quota"
             }
         }
 
@@ -123,6 +138,21 @@ def create_application() -> FastAPI:
         """
         from app.services.llm.factory import check_llm_connectivity
         return await check_llm_connectivity()
+
+    # Mount composeResources for KMP Wasm web client if present
+    compose_res_dir = os.path.join(static_dir, "composeResources")
+    if os.path.exists(compose_res_dir):
+        app.mount("/composeResources", StaticFiles(directory=compose_res_dir), name="compose_resources")
+
+    # Serve top-level KMP Wasm web artifacts (composeApp.js, composeApp.wasm, icons, manifest)
+    @app.get("/{file_name}", include_in_schema=False)
+    async def serve_kmp_root_file(file_name: str):
+        if static_dir and os.path.exists(static_dir):
+            candidate = os.path.join(static_dir, file_name)
+            if os.path.isfile(candidate):
+                return FileResponse(candidate)
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="Not Found")
 
     return app
 

@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, DateTime, Text, Integer, ForeignKey
+from sqlalchemy import Column, String, DateTime, Text, Integer, ForeignKey, Index
 from app.db.base import Base
 
 class UserDB(Base):
@@ -13,6 +13,7 @@ class UserDB(Base):
     picture_url = Column(String(512), nullable=True)
     subject_token = Column(String(64), unique=True, index=True, nullable=False)
     diet_preference = Column(String(64), default="omnivore")
+    preferred_cuisine = Column(String(64), default="any", nullable=False)
     allergies = Column(Text, default="[]") # JSON serialized list of allergens
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
@@ -64,4 +65,23 @@ class OAuthSessionDB(Base):
     status = Column(String(32), default="pending", index=True)
     error_message = Column(Text, nullable=True)
     expires_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class MealRecommendationDB(Base):
+    """
+    Zone A recommendation log enforcing daily per-slot user limits (3 per slot/day)
+    and helping diversify meal picks across calls within the same day.
+    """
+    __tablename__ = "meal_recommendations"
+    __table_args__ = (
+        Index("ix_meal_rec_user_slot_date", "user_id", "meal_slot", "recommendation_date"),
+    )
+
+    id = Column(String(64), primary_key=True, index=True, default=lambda: f"rec_{uuid.uuid4().hex[:10]}")
+    user_id = Column(String(64), ForeignKey("users.id"), index=True, nullable=False)
+    meal_slot = Column(String(32), index=True, nullable=False)
+    recipe_id = Column(String(128), nullable=False)
+    group_id = Column(String(64), nullable=True)
+    recommendation_date = Column(String(10), index=True, nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

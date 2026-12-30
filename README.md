@@ -1,4 +1,4 @@
-# SortMyPlate Backend (FastAPI & Zero-Trust PHI Vault)
+# SortMyPlate Backend (FastAPI Headless API & Zero-Trust PHI Vault)
 
 > **AI-Driven, Zero-Trust Biomarker Nutrition Engine for Individuals, Families & Flatmates**
 
@@ -8,8 +8,14 @@ SortMyPlate ingests semi-annual or annual full-body blood biomarker panels, encr
 
 ---
 
-## Key Architecture Features
+## Unified Client Architecture
 
+> [!IMPORTANT]
+> **No duplicate frontend code is maintained in the backend codebase.**
+> All user interfaces — **Web (Wasm-JS Compose Multiplatform)**, **Android (Jetpack Compose)**, and **iOS (SwiftUI + ComposeUIViewController)** — are maintained exclusively in the [`kmp/`](../kmp/) codebase.
+> The backend functions as a pure headless API and security gateway.
+
+- **Frontend Codebase**: [SortMyPlate KMP (`kmp/composeApp`)](../kmp/)
 - **Dynamic Endpoint Discovery (`GET /bootstrap`)**: Clients make a single initial discovery call on startup to retrieve session API paths dynamically instead of hardcoding endpoints.
 - **Zero-Trust PHI Vault**: Decouples user identity from clinical data via synthetic `subject_token`s and application-level **AES-256-GCM Field-Level Encryption**.
 - **Google OAuth2 Sign-In**: Real user accounts via `/v1/auth/google` (optional `GOOGLE_CLIENT_ID` token verification; no pre-seeded demo users).
@@ -22,10 +28,10 @@ SortMyPlate ingests semi-annual or annual full-body blood biomarker panels, encr
 
 ## Production & Local Endpoints
 
-- **Web Dashboard**: [https://j6tgemptpq36.ramnaymcloud.com/](https://j6tgemptpq36.ramnaymcloud.com/)
 - **Discovery Endpoint**: [https://j6tgemptpq36.ramnaymcloud.com/bootstrap](https://j6tgemptpq36.ramnaymcloud.com/bootstrap)
 - **Health Check**: [https://j6tgemptpq36.ramnaymcloud.com/health](https://j6tgemptpq36.ramnaymcloud.com/health)
 - **Swagger API Docs**: [https://j6tgemptpq36.ramnaymcloud.com/docs](https://j6tgemptpq36.ramnaymcloud.com/docs)
+- **Root Service Status / KMP Web Loader**: [https://j6tgemptpq36.ramnaymcloud.com/](https://j6tgemptpq36.ramnaymcloud.com/)
 
 ---
 

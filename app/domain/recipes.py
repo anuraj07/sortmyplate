@@ -1,6 +1,25 @@
 from typing import List, Dict, Optional
 from pydantic import BaseModel, Field
 
+SUPPORTED_CUISINES = ("any", "indian", "mediterranean", "asian", "mexican", "american")
+
+
+def normalize_cuisine(raw: Optional[str]) -> str:
+    if not raw:
+        return "any"
+    cleaned = raw.strip().lower().replace("-", "_").replace(" ", "_")
+    if cleaned in ("", "any", "all", "any_cuisine", "default"):
+        return "any"
+    aliases = {
+        "south_asian": "indian",
+        "east_asian": "asian",
+        "pan_asian": "asian",
+        "latin": "mexican",
+        "continental": "american",
+    }
+    return aliases.get(cleaned, cleaned)[:64]
+
+
 class Ingredient(BaseModel):
     name: str
     amount: str
@@ -22,6 +41,7 @@ class Recipe(BaseModel):
     id: str
     title: str
     description: str
+    cuisine: str = "mediterranean"
     meal_slots: List[str] # ["BREAKFAST", "LUNCH", "DINNER", "SNACK"]
     diet_types: List[str] # ["omnivore", "vegetarian", "vegan", "pescatarian"]
     prep_time_minutes: int
