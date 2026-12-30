@@ -1,66 +1,55 @@
-# SortMyPlate — Parallel Action & Status Log
+# SortMyPlate — Action & Status Log
 
 Last Updated: 2026-12-30
 
-> **Note:** No `git commit` or `git push` was run in either repository. Review diffs before committing.
+## Overall Status
 
-## Overall Workstream Status
+| Workstream | Scope | Status | Verification |
+| :--- | :--- | :--- | :--- |
+| **Monorepo Merge (`sortmyplate`)** | `SortMyPlate/` (`kmp/` + `backend/` + `docs/`) | ✅ Done (Local) | Full Git histories merged (`43c5249`); `backend/` (67 files) & `kmp/` (79 files) intact; clean working tree |
+| **Backend Updates & Packaging** | `backend/`, `docs/openapi.yaml`, `sortmyplate-backend-deploy.zip` | ✅ Done | `pytest`: `31 passed in 2.40s`; OpenAPI `3.1.0` synced (24 paths, 21 schemas); zip rebuilt **`5.1M`** (`composeApp.js.map` excluded) |
+| **KMP PDF Upload Flow** | `kmp/composeApp/src/` | ⚠️ Code Done / Gradle Blocked | iOS `konanc 2.0.21` & WasmJs JS syntax OK; DTO aligned (`merged_total_count`, `preserved_count`); full Gradle blocked offline |
+| **GitHub Monorepo Push (`anuraj07/sortmyplate`)** | GitHub remote | ⛔ Blocked | `gh` hit `x509: “api.github.com” certificate is not trusted` on this host |
+| **Manual Ops & Secrets** | Google Cloud, AI Studio, RamNaym Cloud | ⏳ User Action Needed | External consoles |
 
-| Workstream | Owner | Scope | Status | Verification |
-| :--- | :--- | :--- | :--- | :--- |
-| **KMP PDF Upload Flow** | Subagent A (`KMP PDF Upload Engineer`) | `kmp/` only | ⚠️ Code Done / Gradle Blocked | iOS `konanc` (`ios_simulator_arm64`) & WasmJs JS syntax OK; full Gradle blocked offline (missing `gradle-8.10.2` & Kotlin `2.0.21` cache) |
-| **Backend Updates & Packaging** | Subagent B (`Backend Maintenance Engineer`) | `backend/`, `docs/openapi.yaml`, `sortmyplate-backend-deploy.zip` | ✅ Done | `pytest`: `31 passed`; OpenAPI `3.1.0` synced (24 paths, 21 schemas); deploy zip rebuilt (`5.3M`, 66 files) |
-| **Cross-Workstream DTO Sync** | Coordinator | `kmp/composeApp/.../Models.kt`, `MainViewModel.kt` | ✅ Done | Aligned `merged_total_count` & `preserved_count` to match backend `BiomarkerPdfUploadResponse` |
-| **Manual Ops & Secrets** | User | Google Cloud, AI Studio, RamNaym Cloud | ⏳ User Action Needed | External consoles |
+## Completed Actions
 
-## Workstream A — KMP Blood Report PDF Upload (`kmp/`)
+### Monorepo Merge & Packaging
+- **M1 (✅ Done):** Updated `backend/package_deploy.sh` to exclude `app/static/composeApp.js.map` and rebuilt `sortmyplate-backend-deploy.zip` (`5.3M` → **`5.1M`**, all catalog/validator/RAG/prompt files verified present; `.env`/`*.db`/`.venv`/`__pycache__` excluded).
+- **M2 (✅ Done):** Secret-checked & committed pending work in `backend/` (`5509f2d`, 46 files) and `kmp/` (`a889bf3`, 10 files).
+- **M3 (✅ Done):** Added root `.gitignore` and updated root `README.md` (`3e362cb`).
+- **M4 (✅ Done):** Merged full histories into parent `main` under `backend/` (`3d3d5ca`) and `kmp/` (`43c5249`), leaving old GitHub repos untouched (keeping `gh-pages` live).
+- **M5 (✅ Done):** Moved nested `backend/.git` and `kmp/.git` safely out of the working tree to conversation scratch backup (`old_git_backups/{backend,kmp}.git`).
+- **M6 (✅ Done):** Confirmed `backend/.env`, `backend/sortmyplate.db`, and `kmp/local.properties` intact; re-ran `pytest -q tests/` (**`31 passed, 3 warnings in 2.40s`**).
 
-| # | Action | Files | Status | Notes |
-| :--- | :--- | :--- | :--- | :--- |
-| A1 | Audit endpoint keys & DTOs (`biomarkers_upload_pdf`, `biomarkers_abnormals`) | `Models.kt` | ✅ Done | Resilient optional fields, `ignoreUnknownKeys = true` |
-| A2 | Cross-platform PDF picker (`expect`/`actual`, `.pdf`, `<= 12 MB`) | `PlatformPdfPicker*.kt`, `MainActivity.kt` | ✅ Done | iOS `konanc 2.0.21` passed; WasmJs inline JS syntax passed |
-| A3 | Multipart upload & abnormal fetch via discovered endpoints | `SortMyPlateApi.kt` | ✅ Done | Uses `resolveEndpoint("biomarkers_upload_pdf")` & Bearer auth |
-| A4 | ViewModel upload state, messaging & refresh | `MainViewModel.kt` | ✅ Done | Added `abnormalBiomarkers`, `isUploadingPdf`, `uploadedPdfFileName`, `uploadBloodReportPdf()` |
-| A5 | PDF upload card & Zero-Trust privacy notice | `BiomarkersView.kt`, `App.kt` | ✅ Done | Botanical styling, `PDF • Max 12 MB` & `Flagged` badges |
-| A6 | Align DTO fields to backend `BiomarkerPdfUploadResponse` | `Models.kt`, `MainViewModel.kt` | ✅ Done | Switched `merged_panel_count` -> `merged_total_count` + `preserved_count` |
-| A7 | Multi-target Gradle compile (`Android`, `WasmJs`, `iOS Simulator Arm64`) | `kmp/` | ⛔ Blocked | Offline cache missing `gradle-8.10.2` & Kotlin `2.0.21`/Compose `1.7.0`/Ktor artifacts; run online |
+### Workstream A — KMP Blood Report PDF Upload (`kmp/`)
+- **A1–A6 (✅ Done):** Cross-platform PDF picker (`Android`, `iOS`, `WasmJs`), multipart upload via discovered `biomarkers_upload_pdf`, privacy notice, `BiomarkersView` card, ViewModel state/refresh, and DTO alignment (`merged_total_count`, `preserved_count`).
+- **A7 (⛔ Blocked):** Full Gradle compile (`compileDebugKotlinAndroid`, `compileKotlinWasmJs`, `compileKotlinIosSimulatorArm64`) blocked offline (missing `gradle-8.10.2` and Kotlin `2.0.21`/Compose `1.7.0`/Ktor cache).
 
-Caveats:
-- Android OkHttp read/write timeout is 30s; scanned multimodal PDFs may take longer.
-- Verify WasmJs `<input type="file">` trigger behavior in Safari/mobile browsers.
-- `NetworkInspector.kt` maps `MultiPartFormDataContent` to `null` body so PDF bytes/PHI are not logged.
+### Workstream B — Backend Maintenance, RAG & OpenAPI (`backend/` + `docs/`)
+- **B1 (✅ Done):** Merged PDF biomarker uploads into latest encrypted panel (`BiomarkerPdfUploadResponse`).
+- **B2 (✅ Done):** Extended zero-PHI RAG injection to `OpenAIProvider`, `DeepSeekProvider`, and `ClaudeProvider`.
+- **B3 (✅ Done):** Synced `docs/openapi.yaml` and `backend/docs/openapi.yaml` (OpenAPI `3.1.0`, 24 paths, 21 schemas).
+- **B4 (✅ Done):** Kept `gemini-2.5-flash` runtime default and kept `backend/app/static/` (`16M`, served at `/`), excluding `composeApp.js.map` from the deploy zip.
+- **B5–B6 (✅ Done):** `31 passed` and rebuilt `5.1M` deploy zip.
 
-## Workstream B — Backend Maintenance, RAG & Packaging (`backend/` + `docs/`)
-
-| # | Action | Files | Status | Notes |
-| :--- | :--- | :--- | :--- | :--- |
-| B1 | Merge PDF biomarker uploads into latest panel | `backend/app/domain/biomarkers.py`, `backend/app/api/v1/biomarkers.py`, `backend/tests/test_pdf_parser.py` | ✅ Done | Added `BiomarkerPdfUploadResponse` (`extracted_count`, `merged_total_count`, `preserved_count`) |
-| B2 | Extend zero-PHI RAG context to OpenAI, DeepSeek, Claude | `openai_provider.py`, `deepseek_provider.py`, `claude_provider.py`, `test_llm_connectivity.py` | ✅ Done | Compact `clinical_knowledge_context`, de-identified codes/tags only (`top_k=5`) |
-| B3 | Sync OpenAPI specs identically | `docs/openapi.yaml`, `backend/docs/openapi.yaml` | ✅ Done | OpenAPI `3.1.0` (`24` paths, `21` schemas), byte-for-byte identical |
-| B4 | Audit `GEMINI_MODEL` & `backend/app/static/` | `config.py`, `app/static/`, `package_deploy.sh` | ✅ Done | `config.py` defaults to `gemini-2.5-flash` vs batch generator 3.x Flash list; `app/static/` is `16M` (actively served by `app/main.py`; `1.4M` `composeApp.js.map` optional to exclude) |
-| B5 | Run backend `pytest` suite | `backend/tests/` | ✅ Done | `31 passed, 3 warnings in 2.42s` |
-| B6 | Rebuild & verify `sortmyplate-backend-deploy.zip` | `backend/package_deploy.sh` | ✅ Done | `Dec 30 20:10:53 2026`, `5.3M` (66 files); catalog, validator, RAG, prompts included; `.env`/`*.db`/`.venv`/`__pycache__`/`app.js`/`styles.css` excluded |
-
-## Manual Actions (User Required)
-
-| # | Action | Status |
-| :--- | :--- | :--- |
-| U1 | Rotate exposed Gemini API key and update `backend/.env` + RamNaym Cloud env vars | ⏳ Pending |
-| U2 | Set RamNaym Cloud env vars (`LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, strong `SECRET_KEY`) | ⏳ Pending |
-| U3 | Add `https://j6tgemptpq36.ramnaymcloud.com` and `https://anuraj07.github.io` to Google Cloud OAuth Authorized JavaScript origins (+ verify redirect URI) | ⏳ Pending |
-| U4 | Upload rebuilt `sortmyplate-backend-deploy.zip` (`5.3M`) to RamNaym Cloud | ⏳ Pending |
-| U5 | Run KMP Gradle compile online across Android, WasmJs, and iOS Simulator | ⏳ Pending |
-| U6 | Review diffs & confirm `git commit`/`git push` for `backend/` (45 status entries) and `kmp/` (6 modified + 4 new files) | ⏳ Pending |
-| U7 | Redeploy KMP Web to GitHub Pages (`gh-pages`) & refresh `backend/app/static/` | ⏳ Pending |
-| U8 | Decide whether runtime `GEMINI_MODEL` stays `gemini-2.5-flash` or aligns with 3.x Flash | ⏳ Optional |
+## Remaining User Actions
+- **U1 (⛔ Blocked — TLS):** Create empty GitHub repo `anuraj07/sortmyplate` and push once `api.github.com` cert trust is resolved:
+  ```bash
+  git remote add origin https://github.com/anuraj07/sortmyplate.git
+  git push -u origin main
+  ```
+- **U2 (⏳ Pending):** Rotate exposed Gemini API key and update `backend/.env` + RamNaym Cloud env vars.
+- **U3 (⏳ Pending):** Configure RamNaym Cloud env vars (`LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, strong `SECRET_KEY`).
+- **U4 (⏳ Pending):** Add `https://j6tgemptpq36.ramnaymcloud.com` and `https://anuraj07.github.io` to Google Cloud OAuth Authorized JavaScript origins (+ verify `/v1/auth/google/callback` redirect URI).
+- **U5 (⏳ Pending):** Upload rebuilt `sortmyplate-backend-deploy.zip` (`5.1M`) to RamNaym Cloud.
+- **U6 (⏳ Pending):** Run KMP multi-target Gradle compile online (`Android`, `WasmJs`, `iOS Simulator Arm64`).
+- **U7 (⏳ Pending):** Redeploy KMP Web (`gh-pages`) and refresh `backend/app/static/` after U6.
 
 ## Deferred / Enterprise Roadmap
-
-| # | Action | Status |
-| :--- | :--- | :--- |
-| R1 | Phase 2 RAG: `pgvector/pgvector:pg16` hybrid search | 🧊 Deferred |
-| R2 | Clinical source citations in `NextMealResponse` & KMP UI | 🧊 Deferred |
-| R3 | USDA FoodData Central macro validation in `recipe_validator.py` | 🧊 Deferred |
-| R4 | Split Zone A/B PostgreSQL with RLS + KMS per-tenant DEKs | 🧊 Deferred |
-| R5 | Async S3 WORM PDF upload + background OCR worker | 🧊 Deferred |
-| R6 | Conversational meal Q&A / fridge-ingredient mode (Approach C) | 🧊 Deferred |
+- Phase 2 RAG (`pgvector/pgvector:pg16` hybrid search)
+- Verifiable clinical source citations in `NextMealResponse` & KMP UI
+- USDA FoodData Central macro validation in `recipe_validator.py`
+- Split Zone A/B PostgreSQL with RLS + KMS per-tenant DEKs
+- Async S3 WORM lab PDF upload + background OCR worker
+- Conversational meal Q&A / fridge-ingredient mode (Approach C)
