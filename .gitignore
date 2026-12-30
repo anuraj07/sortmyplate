@@ -1,0 +1,45 @@
+# OS & IDE files
+.DS_Store
+.idea/
+.vscode/
+*.iml
+
+# Python environments, caches & secrets
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+**/.pytest_cache/
+.env
+**/.env
+*.db
+*.sqlite
+*.sqlite3
+
+# Build & packaging artifacts
+*.zip
+dist/
+**/dist/
+build/
+**/build/
+
+# KMP / Gradle / Xcode
+.gradle/
+**/.gradle/
+local.properties
+**/local.properties
+*.hprof
+captures/
+.kotlin/
+**/.kotlin/
+kotlin-js-store/
+**/kotlin-js-store/
+.kotlin-js-store/
+kmp/iosApp/Pods/
+kmp/iosApp/*.xcworkspace/xcuserdata/
+kmp/iosApp/*.xcodeproj/xcuserdata/
+kmp/iosApp/*.xcodeproj/project.xcworkspace/xcuserdata/
+DerivedData/
