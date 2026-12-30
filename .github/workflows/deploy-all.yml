@@ -1,0 +1,97 @@
+name: Deploy All Targets (Backend + KMP Android, iOS, Web)
+
+on:
+  workflow_dispatch:
+    inputs:
+      backend_branch:
+        description: "Branch/tag/SHA for Backend (Python FastAPI)"
+        required: true
+        type: string
+        default: main
+      android_branch:
+        description: "Branch/tag/SHA for Frontend — Android (KMP)"
+        required: true
+        type: string
+        default: main
+      ios_branch:
+        description: "Branch/tag/SHA for Frontend — iOS (KMP)"
+        required: true
+        type: string
+        default: main
+      web_branch:
+        description: "Branch/tag/SHA for Frontend — Web (KMP WasmJs)"
+        required: true
+        type: string
+        default: main
+      deploy_backend:
+        description: "Deploy Backend?"
+        required: false
+        type: boolean
+        default: true
+      deploy_android:
+        description: "Deploy Android?"
+        required: false
+        type: boolean
+        default: true
+      deploy_ios:
+        description: "Deploy iOS (simulator target; use Deploy iOS for device/xcframework)?"
+        required: false
+        type: boolean
+        default: true
+      deploy_web:
+        description: "Deploy Web (WasmJs)?"
+        required: false
+        type: boolean
+        default: true
+      android_build_type:
+        description: "Android build variant"
+        required: false
+        type: choice
+        default: debug
+        options:
+          - debug
+          - release
+      web_publish_pages:
+        description: "Publish Web build to gh-pages branch?"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  backend:
+    if: ${{ inputs.deploy_backend }}
+    name: Backend (${{ inputs.backend_branch }})
+    uses: ./.github/workflows/deploy-backend.yml
+    with:
+      branch: ${{ inputs.backend_branch }}
+    secrets: inherit
+
+  android:
+    if: ${{ inputs.deploy_android }}
+    name: Android (${{ inputs.android_branch }})
+    uses: ./.github/workflows/deploy-android.yml
+    with:
+      branch: ${{ inputs.android_branch }}
+      build_type: ${{ inputs.android_build_type }}
+    secrets: inherit
+
+  ios:
+    if: ${{ inputs.deploy_ios }}
+    name: iOS (${{ inputs.ios_branch }})
+    uses: ./.github/workflows/deploy-ios.yml
+    with:
+      branch: ${{ inputs.ios_branch }}
+      target: simulator
+    secrets: inherit
+
+  web:
+    if: ${{ inputs.deploy_web }}
+    name: Web (${{ inputs.web_branch }})
+    uses: ./.github/workflows/deploy-web.yml
+    with:
+      branch: ${{ inputs.web_branch }}
+      publish_pages: ${{ inputs.web_publish_pages }}
+    secrets: inherit

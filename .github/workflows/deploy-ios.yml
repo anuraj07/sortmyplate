@@ -1,0 +1,200 @@
+name: Deploy Frontend — iOS (KMP)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Git branch, tag, or SHA to build"
+        required: true
+        type: string
+        default: main
+      target:
+        description: "iOS build target"
+        required: true
+        type: choice
+        default: simulator
+        options:
+          - simulator
+          - device
+          - xcframework
+  workflow_call:
+    inputs:
+      branch:
+        description: "Git branch, tag, or SHA to build"
+        required: true
+        type: string
+        default: main
+      target:
+        description: "iOS build target (simulator, device, or xcframework)"
+        required: false
+        type: string
+        default: simulator
+    secrets:
+      IOS_P12_BASE64:
+        required: false
+      IOS_P12_PASSWORD:
+        required: false
+      IOS_PROVISIONING_PROFILE_BASE64:
+        required: false
+      IOS_TEAM_ID:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-ios-${{ inputs.branch }}-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  build-ios:
+    name: Build iOS ${{ inputs.target }} (${{ inputs.branch }})
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout repository (${{ inputs.branch }})
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Make gradlew executable
+        run: chmod +x kmp/gradlew
+
+      - name: Build KMP ComposeApp iOS Framework (simulator)
+        if: ${{ inputs.target == 'simulator' }}
+        working-directory: kmp
+        run: ./gradlew :composeApp:linkDebugFrameworkIosSimulatorArm64 --no-daemon
+
+      - name: Build KMP ComposeApp iOS Framework (device arm64)
+        if: ${{ inputs.target == 'device' }}
+        working-directory: kmp
+        run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --no-daemon
+
+      - name: Build KMP ComposeApp XCFramework (arm64 device + arm64 simulator)
+        if: ${{ inputs.target == 'xcframework' }}
+        working-directory: kmp
+        run: |
+          ./gradlew :composeApp:linkReleaseFrameworkIosArm64 \
+            :composeApp:linkReleaseFrameworkIosSimulatorArm64 \
+            --no-daemon
+          rm -rf build/xcframework && mkdir -p build/xcframework
+          xcodebuild -create-xcframework \
+            -framework composeApp/build/bin/iosArm64/releaseFramework/ComposeApp.framework \
+            -framework composeApp/build/bin/iosSimulatorArm64/releaseFramework/ComposeApp.framework \
+            -output build/xcframework/ComposeApp.xcframework
+
+      - name: Check for Xcode project & build app (if present)
+        id: xcode_check
+        run: |
+          XCODEPROJ=$(find kmp/iosApp -maxdepth 2 -name "*.xcodeproj" | head -n 1 || true)
+          if [ -z "$XCODEPROJ" ]; then
+            echo "has_xcodeproj=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No .xcodeproj found under kmp/iosApp/ yet — uploading compiled ComposeApp framework/XCFramework artifact only."
+            exit 0
+          fi
+          echo "has_xcodeproj=true" >> "$GITHUB_OUTPUT"
+          echo "xcodeproj=$XCODEPROJ" >> "$GITHUB_OUTPUT"
+          SCHEME=$(basename "$XCODEPROJ" .xcodeproj)
+          echo "scheme=$SCHEME" >> "$GITHUB_OUTPUT"
+
+      - name: Build unsigned iOS Simulator .app (when .xcodeproj exists)
+        if: ${{ steps.xcode_check.outputs.has_xcodeproj == 'true' && inputs.target == 'simulator' }}
+        run: |
+          xcodebuild \
+            -project "${{ steps.xcode_check.outputs.xcodeproj }}" \
+            -scheme "${{ steps.xcode_check.outputs.scheme }}" \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath kmp/build/iosDerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          mkdir -p kmp/build/ios-artifacts
+          ditto -c -k --sequesterRsrc --keepParent \
+            "kmp/build/iosDerivedData/Build/Products/Debug-iphonesimulator/${{ steps.xcode_check.outputs.scheme }}.app" \
+            "kmp/build/ios-artifacts/SortMyPlate-Simulator.app.zip"
+
+      - name: Archive & export signed iOS device .ipa (when .xcodeproj & signing secrets exist)
+        if: ${{ steps.xcode_check.outputs.has_xcodeproj == 'true' && inputs.target == 'device' }}
+        env:
+          P12_B64: ${{ secrets.IOS_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+        run: |
+          if [ -z "$P12_B64" ] || [ -z "$P12_PASSWORD" ] || [ -z "$PROFILE_B64" ] || [ -z "$TEAM_ID" ]; then
+            echo "::warning::iOS signing secrets (IOS_P12_BASE64, IOS_P12_PASSWORD, IOS_PROVISIONING_PROFILE_BASE64, IOS_TEAM_ID) not set — uploading unsigned ComposeApp.framework only."
+            exit 0
+          fi
+          KEYCHAIN_PATH="${RUNNER_TEMP}/build.keychain-db"
+          KEYCHAIN_PASS="ephemeral-$(date +%s)"
+          echo "$P12_B64" | base64 --decode > "${RUNNER_TEMP}/cert.p12"
+          echo "$PROFILE_B64" | base64 --decode > "${RUNNER_TEMP}/profile.mobileprovision"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "${RUNNER_TEMP}/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp "${RUNNER_TEMP}/profile.mobileprovision" ~/Library/MobileDevice/Provisioning\ Profiles/
+          xcodebuild archive \
+            -project "${{ steps.xcode_check.outputs.xcodeproj }}" \
+            -scheme "${{ steps.xcode_check.outputs.scheme }}" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath kmp/build/ios-artifacts/SortMyPlate.xcarchive \
+            DEVELOPMENT_TEAM="$TEAM_ID"
+          rm -f "${RUNNER_TEMP}/cert.p12" "${RUNNER_TEMP}/profile.mobileprovision"
+          security delete-keychain "$KEYCHAIN_PATH" || true
+
+      - name: Package ComposeApp framework/XCFramework artifact
+        run: |
+          mkdir -p kmp/build/ios-artifacts
+          case "${{ inputs.target }}" in
+            simulator)
+              ditto -c -k --sequesterRsrc --keepParent \
+                kmp/composeApp/build/bin/iosSimulatorArm64/debugFramework/ComposeApp.framework \
+                kmp/build/ios-artifacts/ComposeApp-iosSimulatorArm64.framework.zip
+              ;;
+            device)
+              ditto -c -k --sequesterRsrc --keepParent \
+                kmp/composeApp/build/bin/iosArm64/releaseFramework/ComposeApp.framework \
+                kmp/build/ios-artifacts/ComposeApp-iosArm64.framework.zip
+              ;;
+            xcframework)
+              ditto -c -k --sequesterRsrc --keepParent \
+                kmp/build/xcframework/ComposeApp.xcframework \
+                kmp/build/ios-artifacts/ComposeApp.xcframework.zip
+              ;;
+          esac
+          ls -lh kmp/build/ios-artifacts/
+
+      - name: Upload iOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sortmyplate-ios-${{ inputs.target }}-${{ github.run_number }}
+          path: kmp/build/ios-artifacts/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Write job summary
+        run: |
+          {
+            echo "### KMP iOS Build Complete"
+            echo "- **Branch:** \`${{ inputs.branch }}\`"
+            echo "- **Target:** \`${{ inputs.target }}\`"
+            echo "- **Xcode project found:** \`${{ steps.xcode_check.outputs.has_xcodeproj }}\`"
+            echo "- **Artifact:** \`sortmyplate-ios-${{ inputs.target }}-${{ github.run_number }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

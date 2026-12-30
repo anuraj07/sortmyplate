@@ -1,0 +1,100 @@
+name: Deploy Frontend — Web (KMP WasmJs)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Git branch, tag, or SHA to build & deploy"
+        required: true
+        type: string
+        default: main
+      publish_pages:
+        description: "Publish built Wasm bundle to gh-pages branch"
+        required: false
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      branch:
+        description: "Git branch, tag, or SHA to build & deploy"
+        required: true
+        type: string
+        default: main
+      publish_pages:
+        description: "Publish built Wasm bundle to gh-pages branch"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-web-${{ inputs.branch }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy-web:
+    name: Build WasmJs Web (${{ inputs.branch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository (${{ inputs.branch }})
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Make gradlew executable
+        run: chmod +x kmp/gradlew
+
+      - name: Build KMP WasmJs production distribution
+        working-directory: kmp
+        run: ./gradlew :composeApp:wasmJsBrowserDistribution --no-daemon
+
+      - name: Prepare static bundle (.nojekyll & SPA 404 fallback)
+        run: |
+          DIST="kmp/composeApp/build/dist/wasmJs/productionExecutable"
+          touch "$DIST/.nojekyll"
+          cp "$DIST/index.html" "$DIST/404.html"
+          ls -lh "$DIST"
+
+      - name: Upload Web (WasmJs) artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sortmyplate-web-wasm-${{ github.run_number }}
+          path: |
+            kmp/composeApp/build/dist/wasmJs/productionExecutable/
+            !kmp/composeApp/build/dist/wasmJs/productionExecutable/*.map
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish to gh-pages branch
+        if: ${{ inputs.publish_pages }}
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: kmp/composeApp/build/dist/wasmJs/productionExecutable
+          publish_branch: gh-pages
+          exclude_assets: "*.map"
+          commit_message: "deploy(web): publish KMP WasmJs from ${{ inputs.branch }} (${{ github.sha }})"
+
+      - name: Write job summary
+        run: |
+          {
+            echo "### KMP Web (WasmJs) Build Complete"
+            echo "- **Branch:** \`${{ inputs.branch }}\`"
+            echo "- **Artifact:** \`sortmyplate-web-wasm-${{ github.run_number }}\` (\`*.map\` excluded)"
+            echo "- **Published to \`gh-pages\`:** \`${{ inputs.publish_pages }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

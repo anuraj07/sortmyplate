@@ -1,0 +1,125 @@
+name: Deploy Backend (Python FastAPI)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Git branch, tag, or SHA to deploy"
+        required: true
+        type: string
+        default: main
+  workflow_call:
+    inputs:
+      branch:
+        description: "Git branch, tag, or SHA to deploy"
+        required: true
+        type: string
+        default: main
+    secrets:
+      RAMNAYM_DEPLOY_WEBHOOK_URL:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-backend-${{ inputs.branch }}
+  cancel-in-progress: false
+
+jobs:
+  build-test-package:
+    name: Test & Package Backend (${{ inputs.branch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository (${{ inputs.branch }})
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run backend test suite
+        working-directory: backend
+        env:
+          LLM_PROVIDER: mock
+          DATABASE_URL: sqlite+aiosqlite:///./test_ci.db
+          SECRET_KEY: ci-ephemeral-secret-key-for-unit-tests-only
+        run: |
+          pytest -v tests/
+          rm -f test_ci.db
+
+      - name: Build deployment ZIP
+        run: |
+          chmod +x backend/package_deploy.sh
+          ./backend/package_deploy.sh
+          ls -lh sortmyplate-backend-deploy.zip
+
+      - name: Verify ZIP contents and exclusions
+        run: |
+          set -e
+          for required in \
+            "app/data/recipes_catalog.json" \
+            "app/services/recipe_validator.py" \
+            "app/services/knowledge_retriever.py" \
+            "app/knowledge/clinical_nutrition.json" \
+            "app/services/llm/prompts.py" \
+            "main.py" \
+            "requirements.txt" \
+            "Procfile"; do
+            unzip -l sortmyplate-backend-deploy.zip | grep -q "$required" || {
+              echo "::error::Missing required file in deploy ZIP: $required"
+              exit 1
+            }
+          done
+          if unzip -l sortmyplate-backend-deploy.zip | grep -E "composeApp\.js\.map|\.env$|\.db$|\.venv|__pycache__"; then
+            echo "::error::Forbidden file found in deploy ZIP"
+            exit 1
+          fi
+          echo "Deploy ZIP verification passed."
+
+      - name: Upload deployment ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sortmyplate-backend-deploy-${{ github.run_number }}
+          path: sortmyplate-backend-deploy.zip
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Trigger RamNaym Cloud deploy webhook (optional)
+        if: ${{ env.HAS_WEBHOOK == 'true' }}
+        env:
+          HAS_WEBHOOK: ${{ secrets.RAMNAYM_DEPLOY_WEBHOOK_URL != '' }}
+          WEBHOOK_URL: ${{ secrets.RAMNAYM_DEPLOY_WEBHOOK_URL }}
+        run: |
+          curl -fsSL -X POST "$WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d "{\"service\":\"sortmyplate-backend\",\"branch\":\"${{ inputs.branch }}\",\"sha\":\"${{ github.sha }}\"}"
+
+      - name: Write job summary
+        env:
+          HAS_WEBHOOK: ${{ secrets.RAMNAYM_DEPLOY_WEBHOOK_URL != '' }}
+        run: |
+          {
+            echo "### Backend Deployment Package Ready"
+            echo "- **Branch:** \`${{ inputs.branch }}\`"
+            echo "- **Archive:** \`sortmyplate-backend-deploy.zip\` (uploaded as artifact)"
+            echo "- **Tests:** \`pytest -v tests/\` passed"
+            if [ "$HAS_WEBHOOK" = "true" ]; then
+              echo "- **RamNaym Cloud Webhook:** Triggered"
+            else
+              echo "- **RamNaym Cloud Webhook:** Skipped (set \`RAMNAYM_DEPLOY_WEBHOOK_URL\` secret to auto-trigger, or upload the ZIP artifact manually)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
